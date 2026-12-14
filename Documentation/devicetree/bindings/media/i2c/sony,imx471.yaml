@@ -28,6 +28,7 @@ properties:
     description: Reference clock (19.2 MHz or 24 MHz).
 
   assigned-clocks: true
+  assigned-clock-parents: true
   assigned-clock-rates: true
 
   power-domains:

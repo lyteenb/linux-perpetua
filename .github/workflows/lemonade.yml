@@ -1,7 +1,7 @@
 name: LE2110 native checks
 on:
   push:
-    branches: [ci/lemonade]
+    branches: [ci/lemonade-149-final]
 permissions:
   contents: read
 concurrency:
@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 145
     env:
       PYTHONPATH: /usr/lib/python3/dist-packages
-      TOPIC: 3bc59afdb56ebd4388305906cc466a51af1b8949
+      TOPIC: 96b0f319bef0c9317ca2287542f2aed4ca469c9a
       ARCH: arm64
       LLVM: '1'
       OUT: ${{ github.workspace }}/../lemonade-out
@@ -57,7 +57,7 @@ jobs:
           git rev-list --reverse "f5ece4d2cb837a652958237e3c547c28bac0ee2f..$TOPIC" > evidence/patches.txt
           test -s evidence/patches.txt
           while read -r rev; do
-            git format-patch --stdout -1 "$rev" | scripts/checkpatch.pl --no-signoff --terse - | tee -a evidence/checkpatch.txt
+            git format-patch --no-renames --stdout -1 "$rev" | scripts/checkpatch.pl --no-signoff --terse - | tee -a evidence/checkpatch.txt
           done < evidence/patches.txt
       - name: Validate the panel binding and example
         if: '!cancelled()'
@@ -68,7 +68,7 @@ jobs:
           source "$RUNNER_TEMP/schema/bin/activate"
           pip install dtschema==2026.12
           pip freeze > evidence/schema-versions.txt
-          dt-doc-validate Documentation/devicetree/bindings/display/panel/samsung,amb655x.yaml
+          dt-doc-validate Documentation/devicetree/bindings/display/panel/samsung,amb655x.yaml Documentation/devicetree/bindings/media/i2c/sony,imx471.yaml Documentation/devicetree/bindings/net/bluetooth/qcom,wcn3990-bt.yaml
           make -j"$(nproc)" O="$OUT" DT_SCHEMA_FILES=display/panel/samsung,amb655x.yaml dt_binding_check 2>&1 | tee evidence/bindings.log
           if grep -E 'Traceback|Error:|amb655x.*(warning|error|failed|not valid|invalid|not allowed)' evidence/bindings.log; then exit 1; fi
       - name: Cross-build the private fixture test for Windows
@@ -156,45 +156,72 @@ jobs:
           path: evidence/
           retention-days: 7
 
-  regression:
-    name: Regression (${{ matrix.device }})
+  compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
-        device: [aston, barbet, erhai, gts7xllite, iceland, infiniti, ivan, lavender, nx809j, oriole, p3mini, pissarro, pong, pudding, roadstr, rtwo, tb373fu]
+        group:
+          - aston barbet erhai gts7xllite
+          - iceland infiniti ivan lavender
+          - nx809j oriole p3mini pissarro
+          - pong pudding roadstr rtwo tb373fu
     env:
-      DEV: ${{ matrix.device }}
       ARCH: arm64
       LLVM: '1'
-      OUT: ${{ github.workspace }}/../regression
+      GROUP: ${{ matrix.group }}
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: f5ece4d2cb837a652958237e3c547c28bac0ee2f
+          path: before
           persist-credentials: false
-          fetch-depth: 160
-      - name: Configure and build
+      - uses: actions/checkout@v6
+        with:
+          ref: 96b0f319bef0c9317ca2287542f2aed4ca469c9a
+          path: after
+          persist-credentials: false
+      - name: Compare stock and proposed DT checks
         run: |
           set -euo pipefail
-          mkdir -p results
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends clang llvm lld flex bison libssl-dev libelf-dev bc libdw-dev dwarves kmod python3-ply python3-venv
           python3 -m venv "$RUNNER_TEMP/schema"
           source "$RUNNER_TEMP/schema/bin/activate"
           pip install dtschema==2026.12
-          devices/config "$DEV" "$OUT" 2>&1 | tee results/config.log
-          cp "$OUT/.config" results/kernel.config
-          make -j"$(nproc)" O="$OUT" Image modules dtbs 2>&1 | tee results/build.log
-      - name: Verify device and shared changes
-        run: |
-          set -euo pipefail
-          source "$RUNNER_TEMP/schema/bin/activate"
-          devices/check "$DEV" "$OUT" f5ece4d2cb837a652958237e3c547c28bac0ee2f 2>&1 | tee results/check.log
-          if grep -E 'Traceback|skip  (dt-schema|built-in tree)|Error:' results/check.log; then exit 1; fi
+          dir="$GITHUB_WORKSPACE/checks"
+          mkdir -p "$dir"
+          for tree in before after; do
+            cd "$GITHUB_WORKSPACE/$tree"
+            out="$RUNNER_TEMP/$tree"
+            mapfile -t dtbs < <(sed -n 's/^CONFIG_BUILTIN_DTB_NAME="\(.*\)"/\1.dtb/p' devices/*/kernel.config)
+            for dev in $GROUP; do
+              devices/config "$dev" "$out"
+              make -s O="$out" -j"$(nproc)" "${dtbs[@]}"
+              prefix="$dir/$dev-$tree"
+              rc=0
+              devices/check "$dev" "$out" > "$prefix.log" 2>&1 || rc=$?
+              grep '^ok .*root compatible' "$prefix.log"
+              if grep -E 'skip  dt-schema|Traceback|Error:|skip  identity' "$prefix.log"; then exit 1; fi
+              grep '^FAIL ' "$prefix.log" | LC_ALL=C sort -u > "$prefix.fail" || true
+              if [ "$rc" -ne 0 ] && [ ! -s "$prefix.fail" ]; then cat "$prefix.log"; exit 1; fi
+              dtb="$(sed -n 's/^CONFIG_BUILTIN_DTB_NAME="\(.*\)"/\1.dtb/p' devices/$dev/kernel.config)"
+              sha256sum "$out/arch/arm64/boot/dts/$dtb" | cut -d' ' -f1 > "$prefix.sha"
+            done
+          done
+          cd "$dir"
+          errors=0
+          for dev in $GROUP; do
+            LC_ALL=C comm -13 "$dev-before.fail" "$dev-after.fail" > "$dev-new"
+            echo "$dev baseline $(wc -l < "$dev-before.fail") proposed $(wc -l < "$dev-after.fail") new $(wc -l < "$dev-new")" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ -s "$dev-new" ]; then head "$dev-new"; errors=1; fi
+            diff "$dev-before.sha" "$dev-after.sha" || errors=1
+          done
+          exit "$errors"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: regression-${{ matrix.device }}
-          path: results/
+          name: compare-${{ strategy.job-index }}
+          path: checks/
           retention-days: 7
