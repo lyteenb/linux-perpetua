@@ -2,4 +2,4 @@
 name='OnePlus 9'
 vendor=qcom
 soc=sm8350
-boot=android-v2
+boot=android-gki
