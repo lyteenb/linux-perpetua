@@ -186,15 +186,6 @@ static struct clk_alpha_pll_postdiv cam_cc_pll1_out_even = {
 	},
 };
 
-static const struct alpha_pll_config cam_cc_pll2_config = {
-	.l = 0x32,
-	.cal_l = 0x32,
-	.alpha = 0x0,
-	.config_ctl_val = 0x08200920,
-	.config_ctl_hi_val = 0x05008011,
-	.config_ctl_hi1_val = 0x00000000,
-};
-
 static const struct alpha_pll_config cam_cc_pll2_config_sm8350_v2 = {
 	.l = 0x32,
 	.cal_l = 0x32,
