@@ -1,0 +1,76 @@
+name: LE2110 DT regression comparison
+on:
+  push:
+    branches: [ci/lemonade-dt-149]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        group:
+          - aston barbet erhai gts7xllite
+          - iceland infiniti ivan lavender
+          - nx809j oriole p3mini pissarro
+          - pong pudding roadstr rtwo tb373fu
+    env:
+      ARCH: arm64
+      LLVM: '1'
+      GROUP: ${{ matrix.group }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: f5ece4d2cb837a652958237e3c547c28bac0ee2f
+          path: before
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 1359cdcac1aa434dd638af3c27b4d248aa3e1651
+          path: after
+          persist-credentials: false
+      - name: Compare stock and proposed DT checks
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang llvm lld flex bison libssl-dev libelf-dev bc libdw-dev dwarves kmod python3-ply python3-venv
+          python3 -m venv "$RUNNER_TEMP/schema"
+          source "$RUNNER_TEMP/schema/bin/activate"
+          pip install dtschema==2026.12
+          dir="$GITHUB_WORKSPACE/checks"
+          mkdir -p "$dir"
+          for tree in before after; do
+            cd "$GITHUB_WORKSPACE/$tree"
+            out="$RUNNER_TEMP/$tree"
+            mapfile -t dtbs < <(sed -n 's/^CONFIG_BUILTIN_DTB_NAME="\(.*\)"/\1.dtb/p' devices/*/kernel.config)
+            for dev in $GROUP; do
+              devices/config "$dev" "$out"
+              make -s O="$out" -j"$(nproc)" "${dtbs[@]}"
+              prefix="$dir/$dev-$tree"
+              rc=0
+              devices/check "$dev" "$out" > "$prefix.log" 2>&1 || rc=$?
+              grep '^ok .*root compatible' "$prefix.log"
+              if grep -E 'skip  dt-schema|Traceback|Error:|skip  identity' "$prefix.log"; then exit 1; fi
+              grep '^FAIL ' "$prefix.log" | LC_ALL=C sort -u > "$prefix.fail" || true
+              if [ "$rc" -ne 0 ] && [ ! -s "$prefix.fail" ]; then cat "$prefix.log"; exit 1; fi
+              dtb="$(sed -n 's/^CONFIG_BUILTIN_DTB_NAME="\(.*\)"/\1.dtb/p' devices/$dev/kernel.config)"
+              sha256sum "$out/arch/arm64/boot/dts/$dtb" | cut -d' ' -f1 > "$prefix.sha"
+            done
+          done
+          cd "$dir"
+          errors=0
+          for dev in $GROUP; do
+            LC_ALL=C comm -13 "$dev-before.fail" "$dev-after.fail" > "$dev-new"
+            echo "$dev baseline $(wc -l < "$dev-before.fail") proposed $(wc -l < "$dev-after.fail") new $(wc -l < "$dev-new")" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ -s "$dev-new" ]; then head "$dev-new"; errors=1; fi
+            diff "$dev-before.sha" "$dev-after.sha" || errors=1
+          done
+          exit "$errors"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: compare-${{ strategy.job-index }}
+          path: checks/
+          retention-days: 7
