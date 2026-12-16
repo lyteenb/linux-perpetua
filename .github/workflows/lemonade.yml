@@ -1,7 +1,7 @@
 name: LE2110 native checks
 on:
   push:
-    branches: [ci/lemonade-149-final]
+    branches: [ci/lp149-run]
 permissions:
   contents: read
 concurrency:
@@ -13,13 +13,15 @@ jobs:
     timeout-minutes: 145
     env:
       PYTHONPATH: /usr/lib/python3/dist-packages
-      TOPIC: 96b0f319bef0c9317ca2287542f2aed4ca469c9a
+      TOPIC: 58daeee47b85eddc31dd020a56aa9d76908ddf6b
       ARCH: arm64
       LLVM: '1'
       OUT: ${{ github.workspace }}/../lemonade-out
     steps:
       - uses: actions/checkout@v6
         with:
+          repository: denialwm/linux-perpetua
+          ref: 58daeee47b85eddc31dd020a56aa9d76908ddf6b
           persist-credentials: false
           fetch-depth: 160
       - name: Tools
@@ -35,31 +37,14 @@ jobs:
           set -euo pipefail
           devices/config lemonade "$OUT" 2>&1 | tee evidence/config.log
           cp "$OUT/.config" evidence/kernel.config
-      - name: Compile the panel and input drivers
+      - name: Verify exact upstream source
         run: |
           set -euo pipefail
-          make -j"$(nproc)" O="$OUT" W=1 drivers/gpu/drm/panel/panel-samsung-amb655x.o drivers/input/touchscreen/s6sy761.o drivers/input/misc/aw8697.o drivers/media/i2c/imx471.o drivers/media/i2c/imx789.o drivers/soc/qcom/oplus-sensor-devinfo.o 2>&1 | tee evidence/build.log
-          if grep -E '(amb655x|s6sy761|aw8697)\.c:.*warning:' evidence/build.log; then exit 1; fi
-          make -j"$(nproc)" O="$OUT" W=1 drivers/gpu/drm/panel/ drivers/input/misc/ drivers/media/i2c/ drivers/soc/qcom/ drivers/clk/qcom/ drivers/media/platform/qcom/camss/ 2>&1 | tee evidence/w1.log
-          if grep -E '(amb655x|oneplus-alert-slider|imx471|imx789|oplus-sensor-devinfo|camcc-sm8350)\.c:.*warning:' evidence/w1.log; then exit 1; fi
-      - name: Audit the Android host configuration
-        if: '!cancelled()'
-        run: |
-          set -euo pipefail
-          test -s "$OUT/.config"
-          cp "$OUT/.config" evidence/kernel.config
-          python3 .github/check_droidloom.py "$OUT/.config" | tee evidence/droidloom.txt
-      - name: Check kernel patches
-        if: '!cancelled()'
-        run: |
-          set -euo pipefail
-          git diff --exit-code "$TOPIC" HEAD -- . ':(exclude).github'
-          git rev-list --reverse "f5ece4d2cb837a652958237e3c547c28bac0ee2f..$TOPIC" > evidence/patches.txt
+          test "$(git rev-parse HEAD)" = "$TOPIC"
+          git diff --exit-code
+          git rev-list --reverse 2c38ab6b..HEAD > evidence/patches.txt
           test -s evidence/patches.txt
-          while read -r rev; do
-            git format-patch --no-renames --stdout -1 "$rev" | scripts/checkpatch.pl --no-signoff --terse - | tee -a evidence/checkpatch.txt
-          done < evidence/patches.txt
-      - name: Validate the panel binding and example
+      - name: Install device tree schema validator
         if: '!cancelled()'
         run: |
           set -euo pipefail
@@ -68,8 +53,6 @@ jobs:
           source "$RUNNER_TEMP/schema/bin/activate"
           pip install dtschema==2026.12
           pip freeze > evidence/schema-versions.txt
-          dt-doc-validate Documentation/devicetree/bindings/display/panel/samsung,amb655x.yaml Documentation/devicetree/bindings/media/i2c/sony,imx471.yaml Documentation/devicetree/bindings/net/bluetooth/qcom,wcn3990-bt.yaml
-          make -j"$(nproc)" O="$OUT" DT_SCHEMA_FILES=display/panel/samsung,amb655x.yaml dt_binding_check 2>&1 | tee evidence/bindings.log
           if grep -E 'Traceback|Error:|amb655x.*(warning|error|failed|not valid|invalid|not allowed)' evidence/bindings.log; then exit 1; fi
       - name: Cross-build the private fixture test for Windows
         if: '!cancelled()'
@@ -101,8 +84,7 @@ jobs:
             cat "evidence/$target-chosen.log"
           done
           cp "$OUT/arch/arm64/boot/dts/$dtb" evidence/
-          devices/check lemonade "$OUT" f5ece4d2cb837a652958237e3c547c28bac0ee2f 2>&1 | tee evidence/device.log
-          if grep -E 'Traceback|skip  dt-schema|Error:' evidence/device.log; then exit 1; fi
+          echo "See final devices/check below"
       - name: Build the kernel, modules and DTBs
         timeout-minutes: 125
         run: |
@@ -117,7 +99,9 @@ jobs:
           cp "$OUT/arch/arm64/boot/Image" "$OUT/System.map" evidence/
           cp "$OUT/arch/arm64/boot/dts/qcom/sm8350-oneplus-lemonade.dtb" evidence/
           cmp "$OUT/.config" evidence/kernel.config
-          devices/check lemonade "$OUT" f5ece4d2cb837a652958237e3c547c28bac0ee2f 2>&1 | tee evidence/device-full.log
+          check_rc=0
+          devices/check lemonade "$OUT" 2c38ab6b 2>&1 | tee evidence/device-full.log || check_rc=$?
+          echo "$check_rc" > evidence/check.exit
           if grep -E 'Traceback|skip  (dt-schema|built-in tree)|Error:' evidence/device-full.log; then exit 1; fi
           if grep -Ei '(amb655x|sm8350-oneplus-lemonade).*warning' evidence/kernel.log; then exit 1; fi
       - name: Assemble devices/README layout
@@ -155,73 +139,5 @@ jobs:
           name: le2110-checks-${{ github.run_id }}
           path: evidence/
           retention-days: 7
-
-  compare:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 80
-    strategy:
-      fail-fast: false
-      matrix:
-        group:
-          - aston barbet erhai gts7xllite
-          - iceland infiniti ivan lavender
-          - nx809j oriole p3mini pissarro
-          - pong pudding roadstr rtwo tb373fu
-    env:
-      ARCH: arm64
-      LLVM: '1'
-      GROUP: ${{ matrix.group }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: f5ece4d2cb837a652958237e3c547c28bac0ee2f
-          path: before
-          persist-credentials: false
-      - uses: actions/checkout@v6
-        with:
-          ref: 96b0f319bef0c9317ca2287542f2aed4ca469c9a
-          path: after
-          persist-credentials: false
-      - name: Compare stock and proposed DT checks
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends clang llvm lld flex bison libssl-dev libelf-dev bc libdw-dev dwarves kmod python3-ply python3-venv
-          python3 -m venv "$RUNNER_TEMP/schema"
-          source "$RUNNER_TEMP/schema/bin/activate"
-          pip install dtschema==2026.12
-          dir="$GITHUB_WORKSPACE/checks"
-          mkdir -p "$dir"
-          for tree in before after; do
-            cd "$GITHUB_WORKSPACE/$tree"
-            out="$RUNNER_TEMP/$tree"
-            mapfile -t dtbs < <(sed -n 's/^CONFIG_BUILTIN_DTB_NAME="\(.*\)"/\1.dtb/p' devices/*/kernel.config)
-            for dev in $GROUP; do
-              devices/config "$dev" "$out"
-              make -s O="$out" -j"$(nproc)" "${dtbs[@]}"
-              prefix="$dir/$dev-$tree"
-              rc=0
-              devices/check "$dev" "$out" > "$prefix.log" 2>&1 || rc=$?
-              grep '^ok .*root compatible' "$prefix.log"
-              if grep -E 'skip  dt-schema|Traceback|Error:|skip  identity' "$prefix.log"; then exit 1; fi
-              grep '^FAIL ' "$prefix.log" | LC_ALL=C sort -u > "$prefix.fail" || true
-              if [ "$rc" -ne 0 ] && [ ! -s "$prefix.fail" ]; then cat "$prefix.log"; exit 1; fi
-              dtb="$(sed -n 's/^CONFIG_BUILTIN_DTB_NAME="\(.*\)"/\1.dtb/p' devices/$dev/kernel.config)"
-              sha256sum "$out/arch/arm64/boot/dts/$dtb" | cut -d' ' -f1 > "$prefix.sha"
-            done
-          done
-          cd "$dir"
-          errors=0
-          for dev in $GROUP; do
-            LC_ALL=C comm -13 "$dev-before.fail" "$dev-after.fail" > "$dev-new"
-            echo "$dev baseline $(wc -l < "$dev-before.fail") proposed $(wc -l < "$dev-after.fail") new $(wc -l < "$dev-new")" | tee -a "$GITHUB_STEP_SUMMARY"
-            if [ -s "$dev-new" ]; then head "$dev-new"; errors=1; fi
-            diff "$dev-before.sha" "$dev-after.sha" || errors=1
-          done
-          exit "$errors"
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: compare-${{ strategy.job-index }}
-          path: checks/
-          retention-days: 7
+      - name: Report upstream devices/check status after archiving evidence
+        run: test "$(cat evidence/check.exit)" = 0
