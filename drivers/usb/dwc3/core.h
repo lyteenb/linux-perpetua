@@ -1210,6 +1210,8 @@ struct dwc3_glue_ops {
 struct dwc3 {
 	struct work_struct	drd_work;
 	struct work_struct	err_recovery_work;
+	struct delayed_work	usb2_phy_reclaim_work;
+	unsigned int		usb2_phy_reclaim_checks;
 	struct dwc3_trb		*ep0_trb;
 	void			*bounce;
 	u8			*setup_buf;
