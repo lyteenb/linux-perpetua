@@ -899,6 +899,8 @@
 		vana1-supply = <&vreg_l7i>;
 		vdig-supply = <&vreg_cam_wide_dvdd>;
 
+		lens-focus = <&wide_vcm>;
+
 		rotation = <90>;
 		orientation = <1>;
 
@@ -910,6 +912,14 @@
 				remote-endpoint = <&csiphy2_ep>;
 			};
 		};
+	};
+
+	/* Ultrawide camera focus actuator (onsemi LC898229) */
+	wide_vcm: focus@72 {
+		compatible = "onnn,lc898229";
+		reg = <0x72>;
+		vdd-supply = <&vreg_l6i>;
+		vio-supply = <&vreg_l5i>;
 	};
 };
 
