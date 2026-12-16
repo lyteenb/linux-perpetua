@@ -80,6 +80,16 @@ config VIDEO_GC0310
 	  To compile this driver as a module, choose M here: the
 	  module will be called gc0310.
 
+config VIDEO_GC02M1B
+	tristate "GalaxyCore GC02M1B sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the GalaxyCore
+	  GC02M1B 2 MP monochrome camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called gc02m1b.
+
 config VIDEO_GC02M1
 	tristate "GalaxyCore GC02M1 sensor support"
 	select V4L2_CCI_I2C
