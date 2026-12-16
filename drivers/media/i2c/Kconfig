@@ -1113,6 +1113,16 @@ config VIDEO_LC898217
 	  To compile this driver as a module, choose M here: the
 	  module will be called lc898217.
 
+config VIDEO_LC898229
+	tristate "onsemi LC898229 lens voice coil support"
+	select V4L2_CCI_I2C
+	help
+	  This is a driver for the onsemi LC898229 closed loop voice coil
+	  motor driver, which positions camera lenses for focusing.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called lc898229.
+
 config VIDEO_AK7375
 	tristate "AK7375 lens voice coil support"
 	help

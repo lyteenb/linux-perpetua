@@ -20458,6 +20458,7 @@ M:	lyteenb <104954681+lyteenb@users.noreply.github.com>
 L:	linux-media@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/media/i2c/onnn,lc898229.yaml
+F:	drivers/media/i2c/lc898229.c
 
 OP-TEE DRIVER
 M:	Jens Wiklander <jenswi@kernel.org>
