@@ -531,16 +531,18 @@ static int gc02m1b_power_on(struct device *dev)
 
 	usleep_range(1000, 2000);
 
+	gpiod_set_value_cansleep(sensor->reset_gpio, 0);
+	usleep_range(1000, 2000);
+
 	ret = clk_prepare_enable(sensor->clk);
 	if (ret) {
+		gpiod_set_value_cansleep(sensor->reset_gpio, 1);
 		regulator_bulk_disable(ARRAY_SIZE(sensor->supplies),
 				       sensor->supplies);
 		return ret;
 	}
 
-	usleep_range(1000, 2000);
-	gpiod_set_value_cansleep(sensor->reset_gpio, 0);
-	usleep_range(5000, 6000);
+	usleep_range(10000, 12000);
 
 	return 0;
 }
@@ -550,9 +552,9 @@ static int gc02m1b_power_off(struct device *dev)
 	struct v4l2_subdev *sd = dev_get_drvdata(dev);
 	struct gc02m1b *sensor = to_gc02m1b(sd);
 
-	gpiod_set_value_cansleep(sensor->reset_gpio, 1);
-	usleep_range(1000, 2000);
 	clk_disable_unprepare(sensor->clk);
+	usleep_range(1000, 2000);
+	gpiod_set_value_cansleep(sensor->reset_gpio, 1);
 	regulator_bulk_disable(ARRAY_SIZE(sensor->supplies), sensor->supplies);
 
 	return 0;
