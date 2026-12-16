@@ -1287,11 +1287,6 @@
 	};
 };
 
-&iris {
-	firmware-name = "qcom/sm8350/OnePlus/lemonade/vpu20_4v.mbn";
-	status = "okay";
-};
-
 &lpass_tlmm {
 	dmic01_active: dmic01-active-state {
 		clk-pins {
