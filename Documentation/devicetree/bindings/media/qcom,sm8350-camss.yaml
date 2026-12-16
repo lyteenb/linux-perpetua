@@ -17,8 +17,8 @@ properties:
     const: qcom,sm8350-camss
 
   clocks:
-    minItems: 36
-    maxItems: 36
+    minItems: 42
+    maxItems: 42
 
   clock-names:
     items:
@@ -53,6 +53,12 @@ properties:
       - const: vfe1_cphy_rx
       - const: vfe1_csid
       - const: vfe1_areg
+      - const: vfe2_ahb
+      - const: vfe2_axi
+      - const: vfe2
+      - const: vfe2_cphy_rx
+      - const: vfe2_csid
+      - const: vfe2_areg
       - const: vfe_lite_ahb
       - const: vfe_lite_axi
       - const: vfe_lite
@@ -60,8 +66,8 @@ properties:
       - const: vfe_lite_csid
 
   interrupts:
-    minItems: 14
-    maxItems: 14
+    minItems: 16
+    maxItems: 16
 
   interrupt-names:
     items:
@@ -75,13 +81,15 @@ properties:
       - const: csid1
       - const: csid2
       - const: csid3
+      - const: csid4
       - const: vfe0
       - const: vfe1
+      - const: vfe2
       - const: vfe_lite0
       - const: vfe_lite1
 
   iommus:
-    minItems: 4
+    minItems: 1
     maxItems: 4
 
   interconnects:
@@ -99,7 +107,15 @@ properties:
     items:
       - description: IFE0 GDSC - Image Front End, Global Distributed Switch Controller.
       - description: IFE1 GDSC - Image Front End, Global Distributed Switch Controller.
+      - description: IFE2 GDSC - Image Front End, Global Distributed Switch Controller.
       - description: Titan GDSC - Titan ISP Block, Global Distributed Switch Controller.
+
+  power-domain-names:
+    items:
+      - const: ife0
+      - const: ife1
+      - const: ife2
+      - const: top
 
   ports:
     $ref: /schemas/graph.yaml#/properties/ports
@@ -271,8 +287,8 @@ properties:
               - data-lanes
 
   reg:
-    minItems: 10
-    maxItems: 10
+    minItems: 11
+    maxItems: 11
 
   reg-names:
     items:
@@ -284,6 +300,7 @@ properties:
       - const: csiphy5
       - const: vfe0
       - const: vfe1
+      - const: vfe2
       - const: vfe_lite0
       - const: vfe_lite1
 
@@ -335,6 +352,7 @@ examples:
                   <0 0xac74000 0 0x1000>,
                   <0 0xacb4000 0 0xd000>,
                   <0 0xacc3000 0 0xd000>,
+                  <0 0xacef000 0 0xd000>,
                   <0 0xacd9000 0 0x2200>,
                   <0 0xacdb200 0 0x2200>;
             reg-names = "csiphy0",
@@ -345,6 +363,7 @@ examples:
                         "csiphy5",
                         "vfe0",
                         "vfe1",
+                        "vfe2",
                         "vfe_lite0",
                         "vfe_lite1";
 
@@ -359,10 +378,12 @@ examples:
                          <GIC_SPI 89 IRQ_TYPE_EDGE_RISING>,
                          <GIC_SPI 464 IRQ_TYPE_EDGE_RISING>,
                          <GIC_SPI 466 IRQ_TYPE_EDGE_RISING>,
+                         <GIC_SPI 640 IRQ_TYPE_EDGE_RISING>,
                          <GIC_SPI 468 IRQ_TYPE_EDGE_RISING>,
                          <GIC_SPI 359 IRQ_TYPE_EDGE_RISING>,
                          <GIC_SPI 465 IRQ_TYPE_EDGE_RISING>,
                          <GIC_SPI 467 IRQ_TYPE_EDGE_RISING>,
+                         <GIC_SPI 641 IRQ_TYPE_EDGE_RISING>,
                          <GIC_SPI 469 IRQ_TYPE_EDGE_RISING>,
                          <GIC_SPI 360 IRQ_TYPE_EDGE_RISING>;
             interrupt-names = "csiphy0",
@@ -375,14 +396,21 @@ examples:
                               "csid1",
                               "csid2",
                               "csid3",
+                              "csid4",
                               "vfe0",
                               "vfe1",
+                              "vfe2",
                               "vfe_lite0",
                               "vfe_lite1";
 
             power-domains = <&camcc IFE_0_GDSC>,
                             <&camcc IFE_1_GDSC>,
+                            <&camcc IFE_2_GDSC>,
                             <&camcc TITAN_TOP_GDSC>;
+            power-domain-names = "ife0",
+                                 "ife1",
+                                 "ife2",
+                                 "top";
 
             clocks = <&gcc GCC_CAMERA_HF_AXI_CLK>,
                      <&gcc GCC_CAMERA_SF_AXI_CLK>,
@@ -415,6 +443,12 @@ examples:
                      <&camcc CAM_CC_IFE_1_CPHY_RX_CLK>,
                      <&camcc CAM_CC_IFE_1_CSID_CLK>,
                      <&camcc CAM_CC_IFE_1_AREG_CLK>,
+                     <&camcc CAM_CC_IFE_2_AHB_CLK>,
+                     <&camcc CAM_CC_IFE_2_AXI_CLK>,
+                     <&camcc CAM_CC_IFE_2_CLK>,
+                     <&camcc CAM_CC_IFE_2_CPHY_RX_CLK>,
+                     <&camcc CAM_CC_IFE_2_CSID_CLK>,
+                     <&camcc CAM_CC_IFE_2_AREG_CLK>,
                      <&camcc CAM_CC_IFE_LITE_AHB_CLK>,
                      <&camcc CAM_CC_IFE_LITE_AXI_CLK>,
                      <&camcc CAM_CC_IFE_LITE_CLK>,
@@ -451,6 +485,12 @@ examples:
                           "vfe1_cphy_rx",
                           "vfe1_csid",
                           "vfe1_areg",
+                          "vfe2_ahb",
+                          "vfe2_axi",
+                          "vfe2",
+                          "vfe2_cphy_rx",
+                          "vfe2_csid",
+                          "vfe2_areg",
                           "vfe_lite_ahb",
                           "vfe_lite_axi",
                           "vfe_lite",
