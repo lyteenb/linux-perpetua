@@ -982,6 +982,8 @@
 };
 
 &cci1_i2c0 {
+	clock-frequency = <400000>;
+
 	camera@37 {
 		compatible = "galaxycore,gc02m1b";
 		reg = <0x37>;
