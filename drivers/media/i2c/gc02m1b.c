@@ -23,7 +23,8 @@
 /* Registers are paged; the ones below are on page 0 unless noted */
 #define GC02M1B_REG_PAGE		CCI_REG8(0xfe)
 
-#define GC02M1B_REG_CHIP_ID		CCI_REG16(0xf0)
+#define GC02M1B_REG_CHIP_ID_H		CCI_REG8(0xf0)
+#define GC02M1B_REG_CHIP_ID_L		CCI_REG8(0xf1)
 #define GC02M1B_CHIP_ID			0x02e0
 
 #define GC02M1B_REG_STREAM		CCI_REG8(0x3e)
@@ -660,7 +661,7 @@ static int gc02m1b_probe(struct i2c_client *client)
 {
 	struct device *dev = &client->dev;
 	struct gc02m1b *sensor;
-	u64 id;
+	u64 high, low, id;
 	int ret;
 
 	sensor = devm_kzalloc(dev, sizeof(*sensor), GFP_KERNEL);
@@ -703,11 +704,14 @@ static int gc02m1b_probe(struct i2c_client *client)
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to power on\n");
 
-	ret = cci_read(sensor->regmap, GC02M1B_REG_CHIP_ID, &id, NULL);
+	ret = cci_read(sensor->regmap, GC02M1B_REG_CHIP_ID_H, &high, NULL);
+	if (!ret)
+		ret = cci_read(sensor->regmap, GC02M1B_REG_CHIP_ID_L, &low, NULL);
 	if (ret) {
 		dev_err_probe(dev, ret, "failed to read chip id\n");
 		goto err_power_off;
 	}
+	id = (high << 8) | low;
 	if (id != GC02M1B_CHIP_ID) {
 		ret = dev_err_probe(dev, -ENODEV, "unexpected chip id 0x%04llx\n",
 				    id);
