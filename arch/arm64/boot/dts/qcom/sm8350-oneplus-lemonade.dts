@@ -1121,7 +1121,7 @@
 	speaker_top: audio-codec@34 {
 		compatible = "nxp,tfa9874";
 		reg = <0x34>;
-		reset-gpios = <&tlmm 15 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&tlmm 42 GPIO_ACTIVE_HIGH>;
 		vddd-supply = <&pm8350_s10>;
 		nxp,tdm-slot = <0>;
 		sound-name-prefix = "Top";
@@ -1131,7 +1131,7 @@
 	speaker_bottom: audio-codec@35 {
 		compatible = "nxp,tfa9874";
 		reg = <0x35>;
-		reset-gpios = <&tlmm 42 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&tlmm 15 GPIO_ACTIVE_HIGH>;
 		vddd-supply = <&pm8350_s10>;
 		nxp,tdm-slot = <1>;
 		sound-name-prefix = "Bottom";
