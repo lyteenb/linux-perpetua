@@ -59,12 +59,23 @@ properties:
 required:
   - compatible
   - reg
-  - clocks
-  - clock-names
-  - '#clock-cells'
-  - '#power-domain-cells'
 
 allOf:
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: qcom,qcm6490-lpassaudiocc
+    then:
+      required:
+        - '#reset-cells'
+    else:
+      required:
+        - clocks
+        - clock-names
+        - '#clock-cells'
+        - '#power-domain-cells'
+
   - if:
       properties:
         compatible:
