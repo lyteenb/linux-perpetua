@@ -1479,6 +1479,14 @@ static int imx789_init_state(struct v4l2_subdev *sd,
 
 #define IMX689_TABLE "sony/imx689-4000x3000.bin"
 
+static bool imx689_skip_b00;
+module_param(imx689_skip_b00, bool, 0600);
+MODULE_PARM_DESC(imx689_skip_b00, "Keep IMX689 register 0x0b00 at reset default");
+
+static bool imx689_clear_32d6;
+module_param(imx689_clear_32d6, bool, 0600);
+MODULE_PARM_DESC(imx689_clear_32d6, "Select the zero setting for IMX689 register 0x32d6");
+
 /* Test one exact table of big-endian 16-bit addresses and byte values. */
 static int imx689_configure(struct imx789 *sensor)
 {
@@ -1490,6 +1498,8 @@ static int imx689_configure(struct imx789 *sensor)
 	};
 	u8 digest[SHA256_DIGEST_SIZE];
 	const struct firmware *fw;
+	bool skip_b00 = READ_ONCE(imx689_skip_b00);
+	bool clear_32d6 = READ_ONCE(imx689_clear_32d6);
 	unsigned int i;
 	int ret;
 
@@ -1507,8 +1517,13 @@ static int imx689_configure(struct imx789 *sensor)
 
 	for (i = 0; i < fw->size; i += 3) {
 		u16 reg = (fw->data[i] << 8) | fw->data[i + 1];
+		u8 value = fw->data[i + 2];
 
-		ret = cci_write(sensor->regmap, CCI_REG8(reg), fw->data[i + 2], NULL);
+		if (reg == 0x0b00 && skip_b00)
+			continue;
+		if (reg == 0x32d6 && clear_32d6)
+			value = 0;
+		ret = cci_write(sensor->regmap, CCI_REG8(reg), value, NULL);
 		if (ret)
 			break;
 	}
