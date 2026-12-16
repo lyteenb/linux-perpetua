@@ -27,6 +27,9 @@
 #define USB2_PHY_USB_PHY_UTMI_CTRL1		(0x40)
 #define XCVRSEL					BIT(0)
 
+#define USB2_PHY_USB_PHY_UTMI_CTRL0		(0x3c)
+#define OPMODE_MASK				GENMASK(4, 3)
+
 #define USB2_PHY_USB_PHY_UTMI_CTRL5		(0x50)
 #define POR					BIT(1)
 
@@ -232,6 +235,28 @@ static int qcom_snps_hsphy_set_mode(struct phy *phy, enum phy_mode mode,
 	struct qcom_snps_hsphy *hsphy = phy_get_drvdata(phy);
 
 	hsphy->mode = mode;
+
+	/*
+	 * On cable attach or resume, charger detection firmware may override
+	 * the UTMI datapath into non-driving mode and never release DP/DM.
+	 * Reclaim the datapath when the controller requests device mode.
+	 */
+	if (hsphy->phy_initialized && mode == PHY_MODE_USB_DEVICE &&
+	    (readl_relaxed(hsphy->base + USB2_PHY_USB_PHY_CFG0) &
+	     UTMI_PHY_DATAPATH_CTRL_OVERRIDE_EN)) {
+		dev_info(&phy->dev, "reclaiming DP/DM from charger detection\n");
+		qcom_snps_hsphy_write_mask(hsphy->base,
+					   USB2_PHY_USB_PHY_UTMI_CTRL0,
+					   OPMODE_MASK, 0);
+		qcom_snps_hsphy_write_mask(hsphy->base,
+					   USB2_PHY_USB_PHY_HS_PHY_CTRL2,
+					   USB2_SUSPEND_N_SEL, 0);
+		qcom_snps_hsphy_write_mask(hsphy->base,
+					   USB2_PHY_USB_PHY_CFG0,
+					   UTMI_PHY_DATAPATH_CTRL_OVERRIDE_EN,
+					   0);
+	}
+
 	return 0;
 }
 

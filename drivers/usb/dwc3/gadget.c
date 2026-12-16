@@ -4235,11 +4235,37 @@ static void dwc3_gadget_disconnect_interrupt(struct dwc3 *dwc)
 	pm_request_idle(dwc->dev);
 }
 
+#define DWC3_USB2_PHY_RECLAIM_MS	1000
+#define DWC3_USB2_PHY_RECLAIM_CHECKS	10
+
+static void dwc3_usb2_phy_reclaim_work(struct work_struct *work)
+{
+	struct dwc3 *dwc = container_of(work, struct dwc3,
+					usb2_phy_reclaim_work.work);
+
+	phy_set_mode(dwc->usb2_generic_phy[0], PHY_MODE_USB_DEVICE);
+
+	if (--dwc->usb2_phy_reclaim_checks)
+		queue_delayed_work(system_wq, &dwc->usb2_phy_reclaim_work,
+				   msecs_to_jiffies(DWC3_USB2_PHY_RECLAIM_MS));
+}
+
+static void dwc3_gadget_schedule_phy_reclaim(struct dwc3 *dwc)
+{
+	if (!dwc->usb2_generic_phy[0])
+		return;
+
+	dwc->usb2_phy_reclaim_checks = DWC3_USB2_PHY_RECLAIM_CHECKS;
+	mod_delayed_work(system_wq, &dwc->usb2_phy_reclaim_work,
+			 msecs_to_jiffies(DWC3_USB2_PHY_RECLAIM_MS));
+}
+
 static void dwc3_gadget_reset_interrupt(struct dwc3 *dwc)
 {
 	u32			reg;
 
 	dwc->suspended = false;
+	dwc3_gadget_schedule_phy_reclaim(dwc);
 
 	/* The controller is recovered. */
 	if (dwc->err_state == DWC3_ERR_NONE)
@@ -4959,6 +4985,8 @@ int dwc3_gadget_init(struct dwc3 *dwc)
 
 	init_completion(&dwc->ep0_in_setup);
 	INIT_WORK(&dwc->err_recovery_work, dwc3_err_recovery_work);
+	INIT_DELAYED_WORK(&dwc->usb2_phy_reclaim_work,
+			  dwc3_usb2_phy_reclaim_work);
 	mutex_init(&dwc->connect_mutex);
 	dwc->gadget = kzalloc_obj(struct usb_gadget);
 	if (!dwc->gadget) {
@@ -5057,6 +5085,7 @@ void dwc3_gadget_exit(struct dwc3 *dwc)
 		return;
 
 	cancel_work_sync(&dwc->err_recovery_work);
+	cancel_delayed_work_sync(&dwc->usb2_phy_reclaim_work);
 	mutex_destroy(&dwc->connect_mutex);
 	dwc3_enable_susphy(dwc, true);
 	usb_del_gadget(dwc->gadget);
@@ -5074,6 +5103,7 @@ int dwc3_gadget_suspend(struct dwc3 *dwc)
 {
 	int ret;
 
+	cancel_delayed_work_sync(&dwc->usb2_phy_reclaim_work);
 	ret = dwc3_gadget_soft_disconnect(dwc);
 	/*
 	 * Attempt to reset the controller's state. Likely no
@@ -5092,8 +5122,17 @@ int dwc3_gadget_suspend(struct dwc3 *dwc)
 
 int dwc3_gadget_resume(struct dwc3 *dwc)
 {
+	int ret;
+
 	if (!dwc->gadget_driver || !dwc->softconnect)
 		return 0;
 
-	return dwc3_gadget_soft_connect(dwc);
+	if (dwc->usb2_generic_phy[0])
+		phy_set_mode(dwc->usb2_generic_phy[0], PHY_MODE_USB_DEVICE);
+
+	ret = dwc3_gadget_soft_connect(dwc);
+	if (!ret)
+		dwc3_gadget_schedule_phy_reclaim(dwc);
+
+	return ret;
 }
