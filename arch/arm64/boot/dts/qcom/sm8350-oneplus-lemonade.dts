@@ -238,6 +238,18 @@
 		};
 	};
 
+	vreg_cam_mono_vana: regulator-cam-mono-vana {
+		compatible = "regulator-fixed";
+		regulator-name = "cam_mono_vana";
+		regulator-min-microvolt = <2800000>;
+		regulator-max-microvolt = <2800000>;
+		gpio = <&tlmm 195 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		vin-supply = <&vreg_bob>;
+		pinctrl-0 = <&cam_mono_vana_en>;
+		pinctrl-names = "default";
+	};
+
 	vreg_cam_front_vana: regulator-cam-front-vana {
 		compatible = "regulator-fixed";
 		regulator-name = "cam_front_vana";
@@ -883,6 +895,16 @@
 	status = "okay";
 
 	ports {
+		port@0 {
+			reg = <0>;
+
+			csiphy0_ep: endpoint {
+				clock-lanes = <7>;
+				data-lanes = <0>;
+				remote-endpoint = <&gc02m1b_ep>;
+			};
+		};
+
 		/* Rear ultrawide camera (IMX766) on CSIPHY2, 3-trio C-PHY */
 		port@2 {
 			reg = <2>;
@@ -957,6 +979,34 @@
 
 &cci1 {
 	status = "okay";
+};
+
+&cci1_i2c0 {
+	camera@37 {
+		compatible = "galaxycore,gc02m1b";
+		reg = <0x37>;
+
+		clocks = <&camcc CAM_CC_MCLK2_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK2_CLK>;
+		assigned-clock-rates = <19200000>;
+		power-domains = <&camcc TITAN_TOP_GDSC>;
+
+		reset-gpios = <&tlmm 167 GPIO_ACTIVE_LOW>;
+		pinctrl-0 = <&cam_mclk2_active>, <&cam_mono_reset>;
+		pinctrl-names = "default";
+
+		dovdd-supply = <&vreg_l5i>;
+		avdd-supply = <&vreg_cam_mono_vana>;
+		orientation = <1>;
+
+		port {
+			gc02m1b_ep: endpoint {
+				data-lanes = <1>;
+				link-frequencies = /bits/ 64 <336000000>;
+				remote-endpoint = <&csiphy0_ep>;
+			};
+		};
+	};
 };
 
 &cci1_i2c1 {
@@ -1625,6 +1675,27 @@
 		bias-disable;
 	};
 
+
+	cam_mono_vana_en: cam-mono-vana-en-state {
+		pins = "gpio195";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_mono_reset: cam-mono-reset-state {
+		pins = "gpio167";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_mclk2_active: cam-mclk2-active-state {
+		pins = "gpio102";
+		function = "cam_mclk";
+		drive-strength = <2>;
+		bias-disable;
+	};
 
 	cam_mclk3_active: cam-mclk3-active-state {
 		pins = "gpio103";
