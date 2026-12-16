@@ -39,7 +39,8 @@
 	};
 
 	chosen {
-		bootargs = "rdinit=/init panic=0 loglevel=7 log_buf_len=2M";
+		bootargs =
+			"rdinit=/init panic=0 loglevel=7 log_buf_len=2M mem_sleep_default=s2idle";
 
 		fdt-handoff {
 			stock-compatible = "qcom,lahaina-mtp";
