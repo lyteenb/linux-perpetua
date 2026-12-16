@@ -1111,6 +1111,22 @@
 		pinctrl-0 = <&alert_slider_default>;
 		pinctrl-names = "default";
 	};
+
+	nfc@28 {
+		compatible = "nxp,nxp-nci-i2c";
+		reg = <0x28>;
+
+		interrupt-parent = <&tlmm>;
+		interrupts = <87 IRQ_TYPE_LEVEL_HIGH>,
+			     <63 IRQ_TYPE_EDGE_BOTH>;
+		interrupt-names = "irq", "clkreq";
+
+		enable-gpios = <&tlmm 62 GPIO_ACTIVE_HIGH>;
+		firmware-gpios = <&tlmm 86 GPIO_ACTIVE_HIGH>;
+
+		pinctrl-0 = <&nfc_default>;
+		pinctrl-names = "default";
+	};
 };
 
 &i2c17 {
@@ -1506,6 +1522,22 @@
 		function = "gpio";
 		drive-strength = <8>;
 		bias-pull-up;
+	};
+
+	nfc_default: nfc-default-state {
+		irq-pins {
+			pins = "gpio62", "gpio63", "gpio87";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-up;
+		};
+
+		firmware-pins {
+			pins = "gpio86";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
+		};
 	};
 
 	alert_slider_default: alert-slider-default-state {
