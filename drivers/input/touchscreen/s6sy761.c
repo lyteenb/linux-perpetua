@@ -311,12 +311,6 @@ static int s6sy761_power_on(struct s6sy761_data *sdata)
 
 	event = (buffer[0] >> 2) & 0xf;
 
-	if ((event != S6SY761_EVENT_INFO &&
-	     event != S6SY761_EVENT_VENDOR_INFO) ||
-	    buffer[1] != S6SY761_INFO_BOOT_COMPLETE) {
-		return -ENODEV;
-	}
-
 	ret = i2c_smbus_read_byte_data(sdata->client, S6SY761_BOOT_STATUS);
 	if (ret < 0)
 		return ret;
@@ -324,6 +318,20 @@ static int s6sy761_power_on(struct s6sy761_data *sdata)
 	/* for some reasons the device might be stuck in the bootloader */
 	if (ret != S6SY761_BS_APPLICATION)
 		return -ENODEV;
+
+	/*
+	 * If a shared or always-on supply kept the controller powered across
+	 * suspend, no fresh boot-complete event is queued; clear any stale
+	 * events and re-enable touch reporting while in application mode.
+	 */
+	if ((event != S6SY761_EVENT_INFO &&
+	     event != S6SY761_EVENT_VENDOR_INFO) ||
+	    buffer[1] != S6SY761_INFO_BOOT_COMPLETE) {
+		ret = i2c_smbus_write_byte(sdata->client,
+					   S6SY761_CLEAR_EVENT_STACK);
+		if (ret)
+			return ret;
+	}
 
 	/* enable touch functionality */
 	ret = i2c_smbus_write_word_data(sdata->client,
@@ -492,6 +500,7 @@ static int s6sy761_suspend(struct device *dev)
 {
 	struct s6sy761_data *sdata = dev_get_drvdata(dev);
 
+	i2c_smbus_write_byte(sdata->client, S6SY761_SENSE_OFF);
 	s6sy761_power_off(sdata);
 
 	return 0;
