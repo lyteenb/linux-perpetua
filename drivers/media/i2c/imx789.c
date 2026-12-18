@@ -1617,11 +1617,55 @@ static const struct v4l2_subdev_internal_ops imx789_internal_ops = {
 	.init_state = imx789_init_state,
 };
 
+/* VANA, VANA1, VDIG, VIO, in board power-up order. */
+static const unsigned int imx689_order[] = { 1, 2, 3, 0 };
+
+static void imx689_disable_supplies(struct imx789 *sensor, unsigned int count)
+{
+	while (count) {
+		unsigned int index = imx689_order[--count];
+
+		regulator_disable(sensor->supplies[index].consumer);
+	}
+}
+
+static int imx689_power_on(struct imx789 *sensor)
+{
+	unsigned int i;
+	int ret;
+
+	for (i = 0; i < ARRAY_SIZE(imx689_order); i++) {
+		unsigned int index = imx689_order[i];
+
+		ret = regulator_enable(sensor->supplies[index].consumer);
+		if (ret)
+			goto disable;
+	}
+
+	usleep_range(1000, 2000);
+	ret = clk_prepare_enable(sensor->clk);
+	if (ret)
+		goto disable;
+
+	usleep_range(1000, 2000);
+	gpiod_set_value_cansleep(sensor->reset_gpio, 0);
+	usleep_range(10000, 12000);
+
+	return 0;
+
+disable:
+	imx689_disable_supplies(sensor, i);
+	return ret;
+}
+
 static int imx789_power_on(struct device *dev)
 {
 	struct v4l2_subdev *sd = dev_get_drvdata(dev);
 	struct imx789 *sensor = to_imx789(sd);
 	int ret;
+
+	if (sensor->chip == &imx689_chip)
+		return imx689_power_on(sensor);
 
 	ret = regulator_bulk_enable(ARRAY_SIZE(sensor->supplies),
 				    sensor->supplies);
@@ -1653,6 +1697,11 @@ static int imx789_power_off(struct device *dev)
 	gpiod_set_value_cansleep(sensor->reset_gpio, 1);
 	usleep_range(1000, 2000);
 	clk_disable_unprepare(sensor->clk);
+	if (sensor->chip == &imx689_chip) {
+		imx689_disable_supplies(sensor, ARRAY_SIZE(imx689_order));
+		return 0;
+	}
+
 	regulator_bulk_disable(ARRAY_SIZE(sensor->supplies), sensor->supplies);
 
 	return 0;
