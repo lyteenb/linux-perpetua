@@ -369,7 +369,9 @@ config VIDEO_IMX678
 	  module will be called imx678.
 
 config VIDEO_IMX789
-	tristate "Sony IMX789 and IMX766 sensor support"
+	select CRYPTO_LIB_SHA256
+	select FW_LOADER
+	tristate "Sony IMX689, IMX789 and IMX766 sensor support"
 	depends on GPIOLIB
 	select V4L2_CCI_I2C
 	help
