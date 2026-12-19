@@ -949,7 +949,7 @@
 			imx689_ep: endpoint {
 				bus-type = <MEDIA_BUS_TYPE_CSI2_CPHY>;
 				data-lanes = <0 1 2>;
-				link-frequencies = /bits/ 64 <421200000>;
+				link-frequencies = /bits/ 64 <818400000>;
 				remote-endpoint = <&csiphy1_ep>;
 			};
 		};
