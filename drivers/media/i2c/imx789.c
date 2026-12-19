@@ -93,6 +93,7 @@ struct imx789 {
 	struct clk *clk;
 	struct gpio_desc *reset_gpio;
 	struct regulator_bulk_data supplies[ARRAY_SIZE(imx789_supply_names)];
+	struct regulator *vaf;
 
 	struct v4l2_ctrl_handler ctrls;
 	struct v4l2_ctrl *link_freq;
@@ -1637,15 +1638,29 @@ static int imx689_power_on(struct imx789 *sensor)
 	for (i = 0; i < ARRAY_SIZE(imx689_order); i++) {
 		unsigned int index = imx689_order[i];
 
+		/* Allow the analog and digital rails to settle before I/O. */
+		if (i == 3)
+			usleep_range(7000, 8000);
+
 		ret = regulator_enable(sensor->supplies[index].consumer);
 		if (ret)
 			goto disable;
 	}
 
-	usleep_range(1000, 2000);
+	if (sensor->vaf) {
+		usleep_range(7000, 8000);
+		ret = regulator_enable(sensor->vaf);
+		if (ret)
+			goto disable;
+	}
+
+	usleep_range(2000, 3000);
 	ret = clk_prepare_enable(sensor->clk);
-	if (ret)
+	if (ret) {
+		if (sensor->vaf)
+			regulator_disable(sensor->vaf);
 		goto disable;
+	}
 
 	usleep_range(1000, 2000);
 	gpiod_set_value_cansleep(sensor->reset_gpio, 0);
@@ -1698,6 +1713,8 @@ static int imx789_power_off(struct device *dev)
 	usleep_range(1000, 2000);
 	clk_disable_unprepare(sensor->clk);
 	if (sensor->chip == &imx689_chip) {
+		if (sensor->vaf)
+			regulator_disable(sensor->vaf);
 		imx689_disable_supplies(sensor, ARRAY_SIZE(imx689_order));
 		return 0;
 	}
@@ -1856,6 +1873,13 @@ static int imx789_probe(struct i2c_client *client)
 				      sensor->supplies);
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to get supplies\n");
+
+	if (sensor->chip == &imx689_chip && device_property_present(dev, "vaf-supply")) {
+		sensor->vaf = devm_regulator_get(dev, "vaf");
+		if (IS_ERR(sensor->vaf))
+			return dev_err_probe(dev, PTR_ERR(sensor->vaf),
+					     "failed to get lens supply\n");
+	}
 
 	sensor->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
 	if (IS_ERR(sensor->reset_gpio))
