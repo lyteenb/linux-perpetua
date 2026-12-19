@@ -773,7 +773,7 @@
 				/* Downstream sleep state is the same as default */
 				pinctrl-1 = <&qup_uart5_default>;
 				interrupts-extended = <&intc GIC_SPI 606 IRQ_TYPE_LEVEL_HIGH>,
-						      <&tlmm 41 IRQ_TYPE_LEVEL_HIGH>;
+						      <&tlmm 41 IRQ_TYPE_EDGE_FALLING>;
 				interconnects = <&qup_virt MASTER_QUP_CORE_0 QCOM_ICC_TAG_ALWAYS
 						 &qup_virt SLAVE_QUP_CORE_0 QCOM_ICC_TAG_ALWAYS>,
 						<&gem_noc MASTER_AMPSS_M0 QCOM_ICC_TAG_ACTIVE_ONLY
@@ -2228,7 +2228,7 @@
 			#thermal-sensor-cells = <1>;
 		};
 
-		sram@14680000 {
+		imem: sram@14680000 {
 			compatible = "qcom,sm7250-imem", "syscon", "simple-mfd";
 			reg = <0x0 0x14680000 0x0 0x2e000>;
 
@@ -2414,6 +2414,11 @@
 					IPCC_MPROC_SIGNAL_GLINK_QMP>;
 
 			#clock-cells = <0>;
+		};
+
+		sram@c3f0000 {
+			compatible = "qcom,rpmh-stats";
+			reg = <0x0 0x0c3f0000 0x0 0x400>;
 		};
 
 		adsp: remoteproc@3000000 {

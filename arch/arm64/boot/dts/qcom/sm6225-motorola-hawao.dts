@@ -86,11 +86,16 @@
 		vdd-buck-supply = <&pm6125_l14>;
 		vdd-rxtx-supply = <&pm6125_l9>;
 		vdd-px-supply = <&pm6125_l9>;
+		/* PM6125 has no BoB: the mic bias charge pump runs off the battery */
+		vdd-mic-bias-supply = <&vph_pwr>;
 		qcom,micbias1-microvolt = <1800000>;
 		qcom,micbias2-microvolt = <2600000>; /* stock */
 		qcom,micbias3-microvolt = <1800000>;
 		/* The WCD9370 has three; the binding asks for four */
 		qcom,micbias4-microvolt = <1800000>;
+		/* Stock's headset button thresholds (bengal.c def_wcd_mbhc_cal) */
+		qcom,mbhc-buttons-vthreshold-microvolt = <88000 138000 237000 500000
+							  500000 500000 500000 500000>;
 		qcom,rx-device = <&wcd937x_rx>;
 		qcom,tx-device = <&wcd937x_tx>;
 		#sound-dai-cells = <1>;
@@ -271,9 +276,11 @@
 		};
 	};
 
+	/* Stock ext-vibrator-ldo: gpio25 enables the motor's LDO, fed by vph */
 	vibrator {
 		compatible = "gpio-vibrator";
 		enable-gpios = <&tlmm 25 GPIO_ACTIVE_HIGH>;
+		vcc-supply = <&vph_pwr>;
 		pinctrl-0 = <&vib_en_default>;
 		pinctrl-names = "default";
 	};
@@ -303,6 +310,16 @@
 		motorola,carrier = "reteu";
 		motorola,radio = "EUAPEM";
 		motorola,hwrev = <0xc000>;
+	};
+
+	/* The battery rail, which feeds what has no regulator of its own */
+	vph_pwr: regulator-vph-pwr {
+		compatible = "regulator-fixed";
+		regulator-name = "vph_pwr";
+		regulator-min-microvolt = <3700000>;
+		regulator-max-microvolt = <3700000>;
+		regulator-always-on;
+		regulator-boot-on;
 	};
 };
 
@@ -681,6 +698,8 @@
 
 		reset-gpios = <&tlmm 86 GPIO_ACTIVE_LOW>;
 		vcc-supply = <&pm6125_l9>;
+		/* No supply of its own on stock: I/O at the panel's 1.8 V too */
+		iovcc-supply = <&pm6125_l9>;
 
 		pinctrl-0 = <&ts_int_active &ts_reset_active>;
 		pinctrl-names = "default";
@@ -919,9 +938,14 @@
 			regulator-max-microvolt = <3544000>;
 		};
 
+		/*
+		 * The SD card's supply, at stock's 2.96 V (qcom,vdd-voltage-level):
+		 * with up to 3.3 V the card takes the 3.2-3.3 V window, and the
+		 * I/O supply (l5, at most 3.05 V) is asked for 3.2 V.
+		 */
 		pm6125_l22: l22 {
-			regulator-min-microvolt = <2950000>;
-			regulator-max-microvolt = <3300000>;
+			regulator-min-microvolt = <2960000>;
+			regulator-max-microvolt = <2960000>;
 			regulator-allow-set-load;
 			regulator-always-on;
 		};
@@ -1204,6 +1228,24 @@
 	dai@17 {
 		reg = <PRIMARY_MI2S_TX>;
 		qcom,sd-lines = <1>;
+	};
+};
+
+/*
+ * The front ends' only directions: no route ever connects the other one,
+ * which fails to open (PipeWire's pro-audio probe tries every PCM both ways).
+ */
+&q6asmdai {
+	dai@0 {
+		direction = <Q6ASM_DAI_RX>;	/* MultiMedia1: speakers */
+	};
+
+	dai@1 {
+		direction = <Q6ASM_DAI_RX>;	/* MultiMedia2: headphones */
+	};
+
+	dai@2 {
+		direction = <Q6ASM_DAI_TX>;	/* MultiMedia3: mics */
 	};
 };
 

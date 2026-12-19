@@ -90,6 +90,15 @@
 		reg = <0 0x80000000 0 0>;
 	};
 
+	fingerprint {
+		compatible = "fpc,fpc1020";
+		reset-gpios = <&tlmm 16 GPIO_ACTIVE_LOW>;
+		interrupt-gpios = <&tlmm 112 GPIO_ACTIVE_HIGH>;
+		firmware-name = "qcom/sm7250/google/barbet/fpctzappfingerprint.mbn";
+		pinctrl-0 = <&fpc_reset_default>, <&fpc_irq_default>;
+		pinctrl-names = "default";
+	};
+
 	barbet_battery {
 		compatible = "google,barbet-battery";
 		io-channels = <&pm7250b_adc 0x84>;
@@ -103,7 +112,7 @@
 		pinctrl-names = "default";
 		pinctrl-0 = <&key_vol_up_default>;
 
-		vol-up {
+		key-vol-up {
 			label = "Volume Up";
 			gpios = <&pm8150l_gpios 5 GPIO_ACTIVE_LOW>;
 			linux,code = <KEY_VOLUMEUP>;
@@ -164,14 +173,31 @@
 			qcom,client-id = <1>;
 			qcom,vmid = <15>;
 		};
+
+		/*
+		 * The QSEECOM heap (ION heap 27). TZ validates the address of
+		 * a trusted-application image against this region, so it is
+		 * handed to the SCM as its DMA pool.
+		 */
+		qseecom_mem: qseecom@9e000000 {
+			compatible = "shared-dma-pool";
+			reg = <0 0x9e000000 0 0x1400000>;
+			no-map;
+		};
 	};
 
 	smp2p-adsp {
-		sleepstate {
+		sleepstate-ap-to-adsp {
 			qcom,entry-name = "sleepstate";
 			#qcom,smem-state-cells = <1>;
 		};
 	};
+};
+
+/* The SCM's shared buffers, trusted-application images included, live in the QSEECOM heap. */
+&scm {
+	memory-region = <&qseecom_mem>;
+	memory-region-names = "qseecom";
 };
 
 /* Barbet's firmware carveouts differ from the OnePlus memory map. */
@@ -416,8 +442,18 @@
 	status = "okay";
 };
 
+/* The bootloader reads the reboot reason from IMEM. */
+&imem {
+	reboot-mode {
+		compatible = "syscon-reboot-mode";
+		offset = <0x2b65c>;
+		mode-normal = <0x77665501>;
+		mode-bootloader = <0x77665500>;
+		mode-recovery = <0x77665502>;
+	};
+};
+
 &pon {
-	mode-normal = <0>;
 	mode-bootloader = <2>;
 	mode-recovery = <1>;
 };
@@ -445,7 +481,7 @@
 };
 
 &pm8150l_gpios {
-	key_vol_up_default: key-vol-up-default {
+	key_vol_up_default: key-vol-up-default-state {
 		pins = "gpio5";
 		function = "normal";
 		input-enable;
@@ -453,7 +489,7 @@
 		power-source = <0>;
 	};
 
-	amp_reset_left: amp-reset-left {
+	amp_reset_left: amp-reset-left-state {
 		pins = "gpio11";
 		function = "normal";
 		power-source = <1>;
@@ -462,7 +498,7 @@
 		output-high;
 	};
 
-	amp_reset_right: amp-reset-right {
+	amp_reset_right: amp-reset-right-state {
 		pins = "gpio10";
 		function = "normal";
 		power-source = <1>;
@@ -475,15 +511,17 @@
 &pm7250b_gpios {
 	pm7250b_adc_therm_default: adc-therm-default-state {
 		pins = "gpio8", "gpio12";
+		function = "normal";
 		bias-high-impedance;
 	};
 
-	drv2624_rst: drv2624-rst {
+	drv2624_rst: drv2624-rst-state {
 		pins = "gpio1";
+		function = "normal";
 		output-low;
 	};
 
-	audio_ldo1: audio-ldo1 {
+	audio_ldo1: audio-ldo1-state {
 		pins = "gpio6";
 		function = "normal";
 		power-source = <1>;
@@ -563,11 +601,7 @@
 			spi-cpol;
 			spi-cpha;
 			interrupt-parent = <&tlmm>;
-			interrupts = <65 IRQ_TYPE_NONE>, <11 IRQ_TYPE_NONE>;
-			interrupt-names = "irq", "handshake-ack";
-			irq-gpio = <&tlmm 65 GPIO_ACTIVE_HIGH>;
-			handshake-gpio = <&tlmm 66 GPIO_ACTIVE_HIGH>;
-			handshake-ack-gpio = <&tlmm 11 GPIO_ACTIVE_HIGH>;
+			interrupts = <65 IRQ_TYPE_NONE>;
 			pinctrl-names = "default";
 			pinctrl-0 = <&rt5514_irq>, <&rt5514_ack>;
 		};
@@ -627,8 +661,8 @@
 		compatible = "realtek,rt5514";
 		reg = <0x57>;
 		#sound-dai-cells = <1>;
-		reset-gpio = <&tlmm 91 GPIO_ACTIVE_HIGH>;
-		handshake-gpio = <&tlmm 66 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&tlmm 91 GPIO_ACTIVE_HIGH>;
+		handshake-gpios = <&tlmm 66 GPIO_ACTIVE_HIGH>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&audio_ldo1>, <&rt5514_reset>,
 			    <&pri_tdm_active>, <&pri_tdm_ws_active>,
@@ -854,15 +888,52 @@
 		};
 	};
 
+	/*
+	 * The back of the phone. Stock Android throttled from 41 C here
+	 * through its thermal HAL and shut down at 59 C; the kernel keeps
+	 * the device from getting too hot to hold without one: the big
+	 * cores and the GPU from 45 C, every core from 49 C.
+	 */
 	skin-thermal {
-		polling-delay-passive = <0>;
+		polling-delay-passive = <2000>;
 		thermal-sensors = <&pm8150_adc_tm 1>;
 
 		trips {
-			active-config0 {
-				temperature = <125000>;
-				hysteresis = <1000>;
+			skin_hot: skin-hot {
+				temperature = <45000>;
+				hysteresis = <2000>;
 				type = "passive";
+			};
+
+			skin_hotter: skin-hotter {
+				temperature = <49000>;
+				hysteresis = <2000>;
+				type = "passive";
+			};
+
+			skin-critical {
+				temperature = <59000>;
+				hysteresis = <1000>;
+				type = "critical";
+			};
+		};
+
+		cooling-maps {
+			map0 {
+				trip = <&skin_hot>;
+				cooling-device = <&cpu6 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+						 <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+						 <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+			};
+
+			map1 {
+				trip = <&skin_hotter>;
+				cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+						 <&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+						 <&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+						 <&cpu3 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+						 <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+						 <&cpu5 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
 			};
 		};
 	};
@@ -913,6 +984,21 @@
 		output-low;
 	};
 
+	fpc_reset_default: fpc-reset-default-state {
+		pins = "gpio16";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-low;
+	};
+
+	fpc_irq_default: fpc-irq-default-state {
+		pins = "gpio112";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+
 	bt_uart_cts_rx: bt-uart-cts-rx-state {
 		cts-pins {
 			pins = "gpio38";
@@ -943,28 +1029,58 @@
 		};
 	};
 
-	touch_spi_default: qupv3-se0-spi-default {
+	/*
+	 * While the UART is off its RX pin wakes the host. Muxed as a GPIO,
+	 * which also clears the edges the PDC latched while the port ran, so
+	 * a suspend is not ended at once by a byte received long before.
+	 * The pulls follow the WCN3990's own: RTS low tells it the host can
+	 * be woken by RX at any time.
+	 */
+	bt_uart_sleep: bt-uart-sleep-state {
+		cts-pins {
+			pins = "gpio38";
+			function = "gpio";
+			bias-pull-down;
+		};
+		rts-pins {
+			pins = "gpio39";
+			function = "gpio";
+			bias-pull-down;
+		};
+		tx-pins {
+			pins = "gpio40";
+			function = "gpio";
+			bias-pull-up;
+		};
+		rx-pins {
+			pins = "gpio41";
+			function = "gpio";
+			bias-pull-up;
+		};
+	};
+
+	touch_spi_default: qupv3-se0-spi-default-state {
 		pins = "gpio42", "gpio43", "gpio44", "gpio45";
 		function = "qup00";
 		drive-strength = <6>;
 		bias-disable;
 	};
 
-	touch_spi_sleep: qupv3-se0-spi-sleep {
+	touch_spi_sleep: qupv3-se0-spi-sleep-state {
 		pins = "gpio42", "gpio43", "gpio44", "gpio45";
 		function = "gpio";
 		drive-strength = <2>;
 		bias-pull-down;
 	};
 
-	ts_irq_default: ts-irq-default {
+	ts_irq_default: ts-irq-default-state {
 		pins = "gpio9";
 		function = "gpio";
 		bias-pull-up;
-		input-enable;
+		output-disable;
 	};
 
-	ts_reset_default: ts-reset-default {
+	ts_reset_default: ts-reset-default-state {
 		pins = "gpio8";
 		function = "gpio";
 		drive-strength = <2>;
@@ -972,65 +1088,65 @@
 		output-low;
 	};
 
-	rt5514_reset: rt5514-reset {
+	rt5514_reset: rt5514-reset-state {
 		pins = "gpio91";
 		function = "gpio";
 		drive-strength = <2>;
 		output-high;
 	};
 
-	rt5514_spi_active: rt5514-spi-active {
+	rt5514_spi_active: rt5514-spi-active-state {
 		pins = "gpio29", "gpio30", "gpio31", "gpio32";
 		function = "qup04";
 		drive-strength = <6>;
 		bias-disable;
 	};
 
-	rt5514_spi_select: rt5514-spi-select {
+	rt5514_spi_select: rt5514-spi-select-state {
 		pins = "gpio66";
 		function = "gpio";
 		drive-strength = <2>;
 		output-high;
 	};
 
-	rt5514_irq: rt5514-irq {
+	rt5514_irq: rt5514-irq-state {
 		pins = "gpio65";
 		function = "gpio";
 		drive-strength = <2>;
 		bias-pull-down;
-		input-enable;
+		output-disable;
 	};
 
-	rt5514_ack: rt5514-ack {
+	rt5514_ack: rt5514-ack-state {
 		pins = "gpio11";
 		function = "gpio";
 		drive-strength = <2>;
 		bias-pull-down;
-		input-enable;
+		output-disable;
 	};
 
-	pri_tdm_active: pri-tdm-active {
+	pri_tdm_active: pri-tdm-active-state {
 		pins = "gpio49";
 		function = "pri_mi2s";
 		drive-strength = <8>;
 		bias-disable;
 	};
 
-	pri_tdm_ws_active: pri-tdm-ws-active {
+	pri_tdm_ws_active: pri-tdm-ws-active-state {
 		pins = "gpio50";
 		function = "pri_mi2s_ws";
 		drive-strength = <8>;
 		bias-disable;
 	};
 
-	pri_tdm_din_active: pri-tdm-din-active {
+	pri_tdm_din_active: pri-tdm-din-active-state {
 		pins = "gpio51";
 		function = "pri_mi2s";
 		drive-strength = <8>;
 		bias-disable;
 	};
 
-	pri_tdm_dout_active: pri-tdm-dout-active {
+	pri_tdm_dout_active: pri-tdm-dout-active-state {
 		pins = "gpio52";
 		function = "pri_mi2s";
 		drive-strength = <8>;
@@ -1046,7 +1162,7 @@
 &uart5 {
 	status = "okay";
 	pinctrl-0 = <&bt_uart_cts_rx>, <&bt_uart_rts_tx>;
-	pinctrl-1 = <&bt_uart_cts_rx>, <&bt_uart_rts_tx>;
+	pinctrl-1 = <&bt_uart_sleep>;
 
 	bluetooth: bluetooth {
 		/*
@@ -1194,28 +1310,28 @@
 			 <&q6afecc LPASS_HW_DCODEC_VOTE 1>;
 		clock-names = "core", "audio";
 
-		lpi_i2s_sck: lpi-i2s2-sck-active {
+		lpi_i2s_sck: lpi-i2s1-sck-active-state {
 			pins = "gpio6";
 			function = "i2s1_clk";
 			drive-strength = <8>;
 			bias-disable;
 			output-high;
 		};
-		lpi_i2s_ws: lpi-i2s1-ws-active {
+		lpi_i2s_ws: lpi-i2s1-ws-active-state {
 			pins = "gpio7";
 			function = "i2s1_ws";
 			drive-strength = <8>;
 			bias-disable;
 			output-high;
 		};
-		lpi_i2s_sd0: lpi-i2s1-sd0-active {
+		lpi_i2s_sd0: lpi-i2s1-sd0-active-state {
 			pins = "gpio8";
 			function = "i2s1_data";
 			drive-strength = <8>;
 			bias-disable;
 			output-high;
 		};
-		lpi_i2s_sd1: lpi-i2s1-sd1-active {
+		lpi_i2s_sd1: lpi-i2s1-sd1-active-state {
 			pins = "gpio9";
 			function = "i2s1_data";
 			drive-strength = <8>;
@@ -1224,17 +1340,6 @@
 		};
 	};
 
-	syscon@146ab000 {
-		compatible = "syscon", "simple-mfd";
-		reg = <0 0x146ab000 0 0x1000>;
-		reboot-mode {
-			compatible = "syscon-reboot-mode";
-			offset = <0x65c>;
-			mode-normal = <0x77665501>;
-			mode-bootloader = <0x77665500>;
-			mode-recovery = <0x77665502>;
-		};
-	};
 };
 
 
@@ -1297,6 +1402,9 @@
 		compatible = "sony,imx363";
 		reg = <0x10>;
 
+		orientation = <1>;	/* back */
+		rotation = <90>;
+
 		/* CAM_RESET0 on TLMM 23, active high. */
 		reset-gpios = <&tlmm 23 GPIO_ACTIVE_HIGH>;
 
@@ -1325,6 +1433,9 @@
 	camera@1a {
 		compatible = "sony,imx481";
 		reg = <0x1a>;
+
+		orientation = <1>;	/* back */
+		rotation = <90>;
 
 		/* CAM_RESET1 on TLMM 25, active low. */
 		reset-gpios = <&tlmm 25 GPIO_ACTIVE_LOW>;
@@ -1360,6 +1471,9 @@
 	camera@1a {
 		compatible = "sony,imx355";
 		reg = <0x1a>;
+
+		orientation = <0>;	/* front */
+		rotation = <270>;
 
 		/* CAM_RESET2 on TLMM 21, active low. */
 		reset-gpios = <&tlmm 21 GPIO_ACTIVE_LOW>;
