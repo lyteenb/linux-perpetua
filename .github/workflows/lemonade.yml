@@ -1,0 +1,158 @@
+name: LE2110 native checks
+on:
+  push:
+    branches: [ci/lemonade]
+permissions:
+  contents: read
+concurrency:
+  group: lemonade-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: true
+jobs:
+  panel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 145
+    env:
+      PYTHONPATH: /usr/lib/python3/dist-packages
+      TOPIC: 3fa789808c73551766a1ca42af494c377aa41373
+      ARCH: arm64
+      LLVM: '1'
+      OUT: ${{ github.workspace }}/../lemonade-out
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: lyteenb/linux-perpetua
+          ref: 3fa789808c73551766a1ca42af494c377aa41373
+          persist-credentials: false
+          fetch-depth: 160
+      - name: Tools
+        run: |
+          set -euxo pipefail
+          mkdir -p evidence
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang llvm lld flex bison libssl-dev libelf-dev bc libdw-dev dwarves kmod python3-ply python3-venv gcc-mingw-w64-x86-64-posix
+          clang --version | tee evidence/compiler.txt
+          git rev-parse HEAD | tee evidence/source.txt
+      - name: Merge the SM8350 and lemonade fragments
+        run: |
+          set -euo pipefail
+          devices/config lemonade "$OUT" 2>&1 | tee evidence/config.log
+          cp "$OUT/.config" evidence/kernel.config
+      - name: Check integrated lemonade commits
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TOPIC"
+          git diff --exit-code
+          test "$(git rev-parse HEAD~3^1)" = "0b4fff2d6f906c747345ccabfd925d24747c978e"
+          test "$(git rev-parse HEAD~3^2)" = "2be5cd8cc216566715312f8c87bd2d4927b29b62"
+          test "$(git merge-tree --write-tree HEAD~3^1 HEAD~3^2)" = "$(git rev-parse HEAD~3^{tree})"
+          git diff --check HEAD~3^1 HEAD
+          for sha in $(git rev-list --no-merges --reverse 538e1ecdccb1afa4b509abc2713bc640c7d0242c..HEAD); do
+            echo "=== $sha ===" | tee -a evidence/checkpatch.log
+            git format-patch -1 --stdout "$sha" | scripts/checkpatch.pl --no-tree --no-signoff - | tee -a evidence/checkpatch.log
+          done
+          git rev-list --reverse 538e1ecdccb1afa4b509abc2713bc640c7d0242c..HEAD > evidence/patches.txt
+          test -s evidence/patches.txt
+      - name: Install device tree schema validator
+        if: '!cancelled()'
+        run: |
+          set -euo pipefail
+          unset PYTHONPATH
+          python3 -m venv "$RUNNER_TEMP/schema"
+          source "$RUNNER_TEMP/schema/bin/activate"
+          pip install dtschema==2026.12
+          pip freeze > evidence/schema-versions.txt
+      - name: Cross-build the private fixture test for Windows
+        if: '!cancelled()'
+        run: |
+          set -euo pipefail
+          here=devices/handoff
+          x86_64-w64-mingw32-gcc-posix -std=gnu11 -Wall -Wextra -O2 -static \
+            -I "$here/shim" -I scripts/dtc/libfdt -I arch/arm64/kernel \
+            -o evidence/handoff.exe "$here/test.c" scripts/dtc/libfdt/fdt*.c
+      - name: Build and validate the LE2110 DTB
+        if: '!cancelled()'
+        run: |
+          set -euo pipefail
+          unset PYTHONPATH
+          source "$RUNNER_TEMP/schema/bin/activate"
+          dtb=qcom/sm8350-oneplus-lemonade.dtb
+          mapfile -t targets < <(sed -n 's/^CONFIG_BUILTIN_DTB_NAME="\(.*\)"/\1.dtb/p' devices/*/kernel.config)
+          make -j"$(nproc)" O="$OUT" "${targets[@]}" 2>&1 | tee evidence/dtb.log
+          mkdir -p "$RUNNER_TEMP/boards"
+          for file in "${targets[@]}"; do
+            cp "$OUT/arch/arm64/boot/dts/$file" "$RUNNER_TEMP/boards/"
+          done
+          tar -czf evidence/boards.tar.gz -C "$RUNNER_TEMP/boards" .
+          # Cross-check the new validator against an unchanged in-tree OnePlus.
+          python3 -m venv "$RUNNER_TEMP/latest"
+          "$RUNNER_TEMP/latest/bin/pip" install dtschema==2026.12
+          for target in sm8550-oneplus-aston sm8350-oneplus-lemonade; do
+            "$RUNNER_TEMP/latest/bin/dt-validate" -l /chosen.yaml "$RUNNER_TEMP/boards/$target.dtb" > "evidence/$target-chosen.log" 2>&1
+            cat "evidence/$target-chosen.log"
+          done
+          cp "$OUT/arch/arm64/boot/dts/$dtb" evidence/
+          echo "See final devices/check below"
+      - name: Fast-fail W=1 compile gate for new C driver
+        if: '!cancelled()'
+        run: |
+          set -euo pipefail
+          make O="$OUT" -j"$(nproc)" prepare modules_prepare
+          make O="$OUT" W=1 drivers/media/i2c/imx789.o drivers/media/i2c/lc898229.o drivers/input/touchscreen/s6sy761.o drivers/phy/qualcomm/phy-qcom-snps-femto-v2.o drivers/usb/dwc3/gadget.o 2>&1 | tee evidence/p02-w1.log
+      - name: Build the kernel, modules and DTBs
+        timeout-minutes: 125
+        run: |
+          set -euo pipefail
+          unset PYTHONPATH
+          source "$RUNNER_TEMP/schema/bin/activate"
+          export LOCALVERSION="-devices${GITHUB_RUN_NUMBER}-lemonade"
+          make O="$OUT" -j"$(nproc)" Image modules dtbs 2>&1 | tee evidence/kernel.log
+          make -s O="$OUT" kernelrelease | tee evidence/release.txt
+          make -s O="$OUT" modules_install INSTALL_MOD_STRIP=1 INSTALL_MOD_PATH="$RUNNER_TEMP/installed"
+          tar --exclude='*/build' --exclude='*/source' -C "$RUNNER_TEMP/installed" -czf evidence/modules.tar.gz lib/modules
+          cp "$OUT/arch/arm64/boot/Image" "$OUT/System.map" evidence/
+          cp "$OUT/arch/arm64/boot/dts/qcom/sm8350-oneplus-lemonade.dtb" evidence/
+          cmp "$OUT/.config" evidence/kernel.config
+          check_rc=0
+          devices/check lemonade "$OUT" 538e1ecdccb1afa4b509abc2713bc640c7d0242c 2>&1 | tee evidence/device-full.log || check_rc=$?
+          echo "$check_rc" > evidence/check.exit
+          dt-validate -m -u Documentation/devicetree/bindings -p "$OUT/devices-check/processed-schema.json" "$RUNNER_TEMP/boards/sm8350-xiaomi-vili.dtb" > evidence/vili-schema.log 2>&1 || true
+          cat evidence/vili-schema.log | head -n 40
+          if grep -E 'Traceback|skip  (dt-schema|built-in tree)|Error:' evidence/device-full.log; then exit 1; fi
+          if grep -Ei '(amb655x|sm8350-oneplus-lemonade).*warning' evidence/kernel.log; then exit 1; fi
+      - name: Assemble devices/README layout
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/layout"
+          mkdir -p "$dest/artifacts" "$dest/modules-root"
+          cp evidence/{Image,System.map,kernel.config} "$OUT/Module.symvers" "$dest/artifacts/"
+          cp evidence/sm8350-oneplus-lemonade.dtb "$dest/artifacts/lemonade.dtb"
+          tar -C "$dest/modules-root" -xzf evidence/modules.tar.gz
+          export KREL="$(cat evidence/release.txt)"
+          cd "$dest"
+          find modules-root/lib/modules/"$KREL" -type f -print0 | sort -z | xargs -0 sha256sum > artifacts/modules.sha256
+          sha256sum -c --quiet artifacts/modules.sha256
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib
+          files={str(f):hashlib.sha256(f.read_bytes()).hexdigest() for f in pathlib.Path('artifacts').iterdir()}
+          pathlib.Path('manifest.json').write_text(json.dumps(dict(device="lemonade", release=os.environ["KREL"], source=os.environ["TOPIC"], artifacts=files),indent=2))
+          PY
+          tar -czf "$RUNNER_TEMP/lemonade-layout.tar.gz" artifacts modules-root manifest.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: lemonade-layout
+          path: ${{ runner.temp }}/lemonade-layout.tar.gz
+          retention-days: 7
+      - name: Checksums
+        if: always()
+        run: |
+          cd evidence
+          sha256sum ./* > ../manifest.sha256
+          mv ../manifest.sha256 SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: le2110-checks-${{ github.run_id }}
+          path: evidence/
+          retention-days: 7
+      - name: Report upstream devices/check status after archiving evidence
+        run: test "$(cat evidence/check.exit)" = 0
