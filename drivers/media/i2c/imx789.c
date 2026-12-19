@@ -1247,20 +1247,20 @@ static const struct imx789_chip imx766_chip = {
 };
 
 static const s64 imx689_link_freqs[] = {
-	421200000,
+	818400000,
 };
 
 static const struct imx789_mode imx689_modes[] = {
 	{
 		.width = 4000,
 		.height = 3000,
-		.fll = 3094,
+		.fll = 3062,
 		.llp = 11856,
 		.crop = {
 			.width = 8000,
 			.height = 6000,
 		},
-		.pixel_rate = 1100800000,
+		.pixel_rate = 2163200000,
 	},
 };
 
@@ -1478,16 +1478,16 @@ static int imx789_init_state(struct v4l2_subdev *sd,
 	return imx789_set_pad_format(sd, state, &fmt);
 }
 
-#define IMX689_TABLE "sony/imx689-4000x3000.bin"
+#define IMX689_TABLE "sony/imx689-preview.bin"
 
 /* Test one exact table of big-endian 16-bit addresses and byte values. */
 static int imx689_configure(struct imx789 *sensor)
 {
 	static const u8 expected[SHA256_DIGEST_SIZE] = {
-		0x91, 0x9c, 0x53, 0x85, 0xf7, 0x31, 0xa1, 0x83,
-		0x0d, 0xa5, 0x84, 0x05, 0x6c, 0x00, 0x70, 0x50,
-		0xad, 0x8b, 0x12, 0x28, 0x49, 0x95, 0x55, 0xfb,
-		0x45, 0x20, 0xf5, 0xfb, 0x17, 0xc0, 0x19, 0x09,
+		0x24, 0x7a, 0xe8, 0x4b, 0xb3, 0x93, 0xfe, 0x23,
+		0x42, 0x04, 0x4c, 0xd4, 0x15, 0x25, 0x82, 0xf6,
+		0x96, 0x9d, 0x81, 0x63, 0xd3, 0xf8, 0xa0, 0x81,
+		0x61, 0x24, 0x54, 0x0b, 0x2e, 0x81, 0x1a, 0xa3,
 	};
 	u8 digest[SHA256_DIGEST_SIZE];
 	const struct firmware *fw;
@@ -1499,7 +1499,7 @@ static int imx689_configure(struct imx789 *sensor)
 		return ret;
 
 	ret = -EINVAL;
-	if (fw->size != 2338 * 3)
+	if (fw->size != 2339 * 3)
 		goto out;
 
 	sha256(fw->data, fw->size, digest);
