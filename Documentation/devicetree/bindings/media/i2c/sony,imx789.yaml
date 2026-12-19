@@ -48,6 +48,9 @@ properties:
   vana1-supply:
     description: Secondary analog voltage supply (2.8 V).
 
+  vaf-supply:
+    description: Shared lens supply enabled before the IMX689 input clock.
+
   vdig-supply:
     description: Digital core voltage supply (1.1 V).
 
