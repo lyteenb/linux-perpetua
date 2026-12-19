@@ -939,6 +939,7 @@
 		vana-supply = <&vreg_cam_main_avdd>;
 		vana1-supply = <&vreg_l4i>;
 		vdig-supply = <&vreg_cam_main_dvdd>;
+		vaf-supply = <&vreg_l3i>;
 		lens-focus = <&main_vcm>;
 
 		rotation = <90>;
