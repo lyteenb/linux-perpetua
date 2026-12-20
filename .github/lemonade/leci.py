@@ -88,6 +88,7 @@ def module():
         need(err.code==302,'redirect')
         link=err.headers['Location']
     need(link.startswith('https://'),'https')
+    os.environ.pop('GH_TOKEN',None)
     start=time.monotonic()
     arc=TEMP/'reference.zip'
     with u.urlopen(link,timeout=75) as f,arc.open('wb') as g:shutil.copyfileobj(f,g)

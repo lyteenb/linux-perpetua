@@ -1,8 +1,11 @@
 {
   "base": "0b4fff2d6f906c747345ccabfd925d24747c978e",
   "source": "0b4fff2d6f906c747345ccabfd925d24747c978e",
-  "mode": "verify",
-  "targets": [],
+  "mode": "module",
+  "targets": [
+    "drivers/media/i2c/imx789.c",
+    "drivers/media/i2c/lc898229.c"
+  ],
   "baseline": {
     "run": "50512817249",
     "archive": "8a53063a2dc1fada4eb4e8f85b08b089d19965b6e887a5e0f3068e45a5451a2c",
