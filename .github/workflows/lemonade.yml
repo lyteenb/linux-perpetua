@@ -16,7 +16,7 @@ jobs:
       TOPIC: 0b4fff2d6f906c747345ccabfd925d24747c978e
       LINE: '48'
       MODE: incremental
-      CCACHE_DIR: ${{ github.workspace }}/../lemonade-cache
+
       CCACHE_MAXSIZE: 2300M
       CCACHE_COMPILERCHECK: content
       KBUILD_BUILD_USER: builder
@@ -36,6 +36,7 @@ jobs:
         run: |
           set -euxo pipefail
           mkdir -p evidence
+          echo "CCACHE_DIR=$RUNNER_TEMP/lemonade-cache" >> "$GITHUB_ENV"
           echo "LOCALVERSION=-devices${LINE}-lemonade" >> "$GITHUB_ENV"
           echo "KBUILD_BUILD_TIMESTAMP=$(git show -s --format=%cD HEAD)" >> "$GITHUB_ENV"
           sudo apt-get update -qq
