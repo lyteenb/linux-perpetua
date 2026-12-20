@@ -1478,16 +1478,16 @@ static int imx789_init_state(struct v4l2_subdev *sd,
 	return imx789_set_pad_format(sd, state, &fmt);
 }
 
-#define IMX689_TABLE "sony/imx689-preview.bin"
+#define IMX689_TABLE "sony/imx689-android-full.bin"
 
 /* Test one exact table of big-endian 16-bit addresses and byte values. */
 static int imx689_configure(struct imx789 *sensor)
 {
 	static const u8 expected[SHA256_DIGEST_SIZE] = {
-		0x24, 0x7a, 0xe8, 0x4b, 0xb3, 0x93, 0xfe, 0x23,
-		0x42, 0x04, 0x4c, 0xd4, 0x15, 0x25, 0x82, 0xf6,
-		0x96, 0x9d, 0x81, 0x63, 0xd3, 0xf8, 0xa0, 0x81,
-		0x61, 0x24, 0x54, 0x0b, 0x2e, 0x81, 0x1a, 0xa3,
+		0x2e, 0x84, 0xdb, 0x2c, 0xf4, 0xd8, 0x85, 0x0b,
+		0x1c, 0xbb, 0x22, 0xef, 0x4f, 0x3b, 0x15, 0xaf,
+		0xaa, 0x1c, 0x67, 0x9c, 0x1d, 0xe6, 0x38, 0x6f,
+		0xc9, 0xbf, 0x44, 0xc3, 0x4d, 0xe4, 0x2b, 0xba,
 	};
 	u8 digest[SHA256_DIGEST_SIZE];
 	const struct firmware *fw;
@@ -1499,7 +1499,7 @@ static int imx689_configure(struct imx789 *sensor)
 		return ret;
 
 	ret = -EINVAL;
-	if (fw->size != 2339 * 3)
+	if (fw->size != 6404 * 3)
 		goto out;
 
 	sha256(fw->data, fw->size, digest);
@@ -1554,9 +1554,11 @@ static int imx789_enable_streams(struct v4l2_subdev *sd,
 	if (ret)
 		goto err_put;
 
-	ret = __v4l2_ctrl_handler_setup(&sensor->ctrls);
-	if (ret)
-		goto err_put;
+	if (sensor->chip != &imx689_chip) {
+		ret = __v4l2_ctrl_handler_setup(&sensor->ctrls);
+		if (ret)
+			goto err_put;
+	}
 
 	ret = cci_write(sensor->regmap, IMX789_REG_MODE_SELECT,
 			IMX789_MODE_STREAMING, NULL);
