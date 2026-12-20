@@ -52,6 +52,13 @@ def plan():
         mode='incremental';targets=[]
     if mode=='module' and (not REQ.get('baseline') or sha(OUT/'.config')!=REQ['baseline']['config']):
         mode='incremental';targets=[]
+    # Keep the release only when neither the ABI nor the toolchain can drift.
+    same = (sha(OUT/'.config')==REQ['baseline']['config'] and
+            os.environ['SCOPE']==REQ['baseline']['scope'])
+    if not same or (paths and mode not in ('module','dtb','verify')):
+        env('LINE',os.environ['GITHUB_RUN_NUMBER'])
+        env('LOCALVERSION','-devices'+os.environ['GITHUB_RUN_NUMBER']+'-lemonade')
+        if mode=='module':mode='incremental';targets=[]
     data=dict(request=REQ,paths=sorted(paths),selected=mode,targets=targets)
     (EV/'plan.json').write_text(json.dumps(data,indent=2))
     print(json.dumps(data))
