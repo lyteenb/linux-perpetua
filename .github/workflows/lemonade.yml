@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 145
     env:
       PYTHONPATH: /usr/lib/python3/dist-packages
-      TOPIC: 0b4fff2d6f906c747345ccabfd925d24747c978e
+      TOPIC: c19565b2d4cfb3c35fade089c0238bbd3477e17a
       LINE: '48'
       MODE: incremental
 
@@ -32,7 +32,7 @@ jobs:
           repository: lyteenb/linux-perpetua
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 160
+          fetch-depth: 220
       - name: Load CI recipe and detach exact source
         run: |
           set -euo pipefail
@@ -67,7 +67,9 @@ jobs:
         with:
           path: ${{ env.CCACHE_DIR }}
           key: le-v1-${{ env.LINE }}-${{ env.SCOPE }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: le-v1-${{ env.LINE }}-${{ env.SCOPE }}-
+          restore-keys: |
+            le-v1-${{ env.LINE }}-${{ env.SCOPE }}-
+            le-v1-
       - name: Configure compiler cache
         if: env.MODE != 'full' && env.MODE != 'verify'
         run: |
@@ -87,11 +89,11 @@ jobs:
           git diff --exit-code
           git merge-base --is-ancestor 0b4fff2d6f906c747345ccabfd925d24747c978e HEAD
           git diff --check 0b4fff2d6f906c747345ccabfd925d24747c978e HEAD
-          for sha in $(git rev-list --no-merges --reverse 538e1ecdccb1afa4b509abc2713bc640c7d0242c..HEAD); do
+          for sha in $(git rev-list --no-merges --reverse cad9c19f71bffda48814e9299296869a71d43e66..HEAD); do
             echo "=== $sha ===" | tee -a evidence/checkpatch.log
             git format-patch -1 --stdout "$sha" | scripts/checkpatch.pl --no-tree --no-signoff - | tee -a evidence/checkpatch.log
           done
-          git rev-list --reverse 538e1ecdccb1afa4b509abc2713bc640c7d0242c..HEAD > evidence/patches.txt
+          git rev-list --reverse cad9c19f71bffda48814e9299296869a71d43e66..HEAD > evidence/patches.txt
           test -s evidence/patches.txt
       - name: Install device tree schema validator
         if: success() && env.MODE != 'verify'
@@ -170,7 +172,7 @@ jobs:
           cp "$OUT/arch/arm64/boot/dts/qcom/sm8350-oneplus-lemonade.dtb" evidence/
           cmp "$OUT/.config" evidence/kernel.config
           check_rc=0
-          devices/check lemonade "$OUT" 538e1ecdccb1afa4b509abc2713bc640c7d0242c 2>&1 | tee evidence/device-full.log || check_rc=$?
+          devices/check lemonade "$OUT" cad9c19f71bffda48814e9299296869a71d43e66 2>&1 | tee evidence/device-full.log || check_rc=$?
           echo "$check_rc" > evidence/check.exit
           dt-validate -m -u Documentation/devicetree/bindings -p "$OUT/devices-check/processed-schema.json" "$RUNNER_TEMP/boards/sm8350-xiaomi-vili.dtb" > evidence/vili-schema.log 2>&1 || true
           cat evidence/vili-schema.log | head -n 40
@@ -191,7 +193,7 @@ jobs:
             du -sb "$CCACHE_DIR" > evidence/cache-after.txt
           fi
       - name: Save compiler cache
-        if: success() && (env.MODE == 'incremental' || env.MODE == 'dtb') && steps.restore.outputs.cache-matched-key == ''
+        if: success() && (env.MODE == 'incremental' || env.MODE == 'dtb') && (steps.restore.outputs.cache-matched-key == '' || !startsWith(steps.restore.outputs.cache-matched-key, format('le-v1-{0}-{1}-', env.LINE, env.SCOPE)))
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ env.CCACHE_DIR }}

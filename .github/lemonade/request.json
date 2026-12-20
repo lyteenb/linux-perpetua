@@ -1,7 +1,7 @@
 {
   "base": "0b4fff2d6f906c747345ccabfd925d24747c978e",
-  "source": "0b4fff2d6f906c747345ccabfd925d24747c978e",
-  "mode": "dtb",
+  "source": "c19565b2d4cfb3c35fade089c0238bbd3477e17a",
+  "mode": "incremental",
   "targets": [],
   "baseline": {
     "scope": "4ed2287b8a431f32f9ad8c59",

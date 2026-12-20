@@ -9,7 +9,7 @@ REQ=json.loads(P(__file__).with_name('request.json').read_text())
 BASE=REQ['base']
 TOPIC=REQ['source']
 DT='arch/arm64/boot/dts/qcom/sm8350-oneplus-lemonade.dts'
-UP='538e1ecdccb1afa4b509abc2713bc640c7d0242c'
+UP='cad9c19f71bffda48814e9299296869a71d43e66'
 def need(ok,why):
     if not ok: raise ValueError(why)
 def sha(p):
