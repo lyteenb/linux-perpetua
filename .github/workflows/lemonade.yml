@@ -14,8 +14,8 @@ jobs:
     timeout-minutes: 145
     env:
       PYTHONPATH: /usr/lib/python3/dist-packages
-      TOPIC: c19565b2d4cfb3c35fade089c0238bbd3477e17a
-      LINE: '48'
+      TOPIC: 22d259ca76f3e9957fab5964204dc14575ebf869
+      LINE: '56'
       MODE: incremental
 
       CCACHE_MAXSIZE: 2300M
@@ -87,8 +87,8 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$TOPIC"
           git diff --exit-code
-          git merge-base --is-ancestor 0b4fff2d6f906c747345ccabfd925d24747c978e HEAD
-          git diff --check 0b4fff2d6f906c747345ccabfd925d24747c978e HEAD
+          git merge-base --is-ancestor c19565b2d4cfb3c35fade089c0238bbd3477e17a HEAD
+          git diff --check c19565b2d4cfb3c35fade089c0238bbd3477e17a HEAD
           for sha in $(git rev-list --no-merges --reverse cad9c19f71bffda48814e9299296869a71d43e66..HEAD); do
             echo "=== $sha ===" | tee -a evidence/checkpatch.log
             git format-patch -1 --stdout "$sha" | scripts/checkpatch.pl --no-tree --no-signoff - | tee -a evidence/checkpatch.log
