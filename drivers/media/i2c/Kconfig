@@ -325,6 +325,36 @@ config VIDEO_IMX415
 	  To compile this driver as a module, choose M here: the
 	  module will be called imx415.
 
+config VIDEO_IMX371
+	tristate "Sony IMX371 sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the Sony
+	  IMX371 camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called imx371.
+
+config VIDEO_IMX376
+	tristate "Sony IMX376 sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the Sony
+	  IMX376 camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called imx376.
+
+config VIDEO_IMX519
+	tristate "Sony IMX519 sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the Sony
+	  IMX519 camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called imx519.
+
 config VIDEO_IMX471
 	tristate "Sony IMX471 sensor support"
 	select V4L2_CCI_I2C
@@ -1105,10 +1135,10 @@ config VIDEO_AD5820
 	  It is used for example in Nokia N900 (RX-51).
 
 config VIDEO_LC898217
-	tristate "ON Semiconductor LC898217 lens voice coil support"
+	tristate "ON Semiconductor LC898217/LC898217XC lens voice coil support"
 	help
-	  This is a driver for the ON Semiconductor LC898217 closed-loop
-	  Hall voice coil motor lens actuator.
+	  This is a driver for the ON Semiconductor LC898217 and LC898217XC
+	  closed-loop lens voice coil motor actuators.
 
 	  To compile this driver as a module, choose M here: the
 	  module will be called lc898217.
