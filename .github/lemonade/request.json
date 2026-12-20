@@ -1,0 +1,14 @@
+{
+  "base": "0b4fff2d6f906c747345ccabfd925d24747c978e",
+  "source": "0b4fff2d6f906c747345ccabfd925d24747c978e",
+  "mode": "verify",
+  "targets": [],
+  "baseline": {
+    "run": "50512817249",
+    "archive": "8a53063a2dc1fada4eb4e8f85b08b089d19965b6e887a5e0f3068e45a5451a2c",
+    "ci": "2341206d43a7a0f86f8cafbe51e4a0bea841464d",
+    "symbols": "562a8b397ff5ed7e7c08c79ef3b0fc4bdce401a54a12a458dc36b5db8bff35c6",
+    "config": "c4b6dea0ce97f6c95d4fc08adfb5e3e7d0e35148632704c4d66660dbc8412049",
+    "image": "3f6c889b6bb88e1b17207f8e11d474844d6a938f7a1771e8ef1d8ce43e77c551"
+  }
+}

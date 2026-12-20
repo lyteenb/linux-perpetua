@@ -7,10 +7,8 @@
  * Both sensors talk MIPI C-PHY over three trios.
  */
 
-#include <crypto/sha2.h>
 #include <linux/clk.h>
 #include <linux/delay.h>
-#include <linux/firmware.h>
 #include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
 #include <linux/module.h>
@@ -93,7 +91,6 @@ struct imx789 {
 	struct clk *clk;
 	struct gpio_desc *reset_gpio;
 	struct regulator_bulk_data supplies[ARRAY_SIZE(imx789_supply_names)];
-	struct regulator *vaf;
 
 	struct v4l2_ctrl_handler ctrls;
 	struct v4l2_ctrl *link_freq;
@@ -1246,35 +1243,6 @@ static const struct imx789_chip imx766_chip = {
 	.native_height = 6144,
 };
 
-static const s64 imx689_link_freqs[] = {
-	818400000,
-};
-
-static const struct imx789_mode imx689_modes[] = {
-	{
-		.width = 4000,
-		.height = 3000,
-		.fll = 3062,
-		.llp = 11856,
-		.crop = {
-			.width = 8000,
-			.height = 6000,
-		},
-		.pixel_rate = 2163200000,
-	},
-};
-
-static const struct imx789_chip imx689_chip = {
-	.name = "imx689",
-	.id = 0x0689,
-	.modes = imx689_modes,
-	.num_modes = ARRAY_SIZE(imx689_modes),
-	.link_freqs = imx689_link_freqs,
-	.num_link_freqs = ARRAY_SIZE(imx689_link_freqs),
-	.native_width = 8000,
-	.native_height = 6000,
-};
-
 /* Bayer order by flip: none, h, v, h + v */
 static const u32 imx789_bayer_codes[] = {
 	MEDIA_BUS_FMT_SRGGB10_1X10,
@@ -1478,61 +1446,6 @@ static int imx789_init_state(struct v4l2_subdev *sd,
 	return imx789_set_pad_format(sd, state, &fmt);
 }
 
-#define IMX689_TABLE "sony/imx689-preview.bin"
-
-/* Test one exact table of big-endian 16-bit addresses and byte values. */
-static int imx689_configure(struct imx789 *sensor)
-{
-	static const u8 expected[SHA256_DIGEST_SIZE] = {
-		0x24, 0x7a, 0xe8, 0x4b, 0xb3, 0x93, 0xfe, 0x23,
-		0x42, 0x04, 0x4c, 0xd4, 0x15, 0x25, 0x82, 0xf6,
-		0x96, 0x9d, 0x81, 0x63, 0xd3, 0xf8, 0xa0, 0x81,
-		0x61, 0x24, 0x54, 0x0b, 0x2e, 0x81, 0x1a, 0xa3,
-	};
-	u8 digest[SHA256_DIGEST_SIZE];
-	const struct firmware *fw;
-	unsigned int i;
-	int ret;
-
-	ret = request_firmware(&fw, IMX689_TABLE, sensor->dev);
-	if (ret)
-		return ret;
-
-	ret = -EINVAL;
-	if (fw->size != 2339 * 3)
-		goto out;
-
-	sha256(fw->data, fw->size, digest);
-	if (memcmp(expected, digest, sizeof(digest)))
-		goto out;
-
-	for (i = 0; i < fw->size; i += 3) {
-		u16 reg = (fw->data[i] << 8) | fw->data[i + 1];
-
-		ret = cci_write(sensor->regmap, CCI_REG8(reg), fw->data[i + 2], NULL);
-		if (ret)
-			break;
-	}
-out:
-	release_firmware(fw);
-	return ret;
-}
-
-static int imx789_configure(struct imx789 *sensor, const struct imx789_mode *mode)
-{
-	int ret;
-
-	if (sensor->chip == &imx689_chip)
-		return imx689_configure(sensor);
-
-	ret = cci_multi_reg_write(sensor->regmap, sensor->chip->init_regs,
-				  sensor->chip->num_init_regs, NULL);
-	if (ret)
-		return ret;
-
-	return cci_multi_reg_write(sensor->regmap, mode->regs, mode->num_regs, NULL);
-}
-
 static int imx789_enable_streams(struct v4l2_subdev *sd,
 				 struct v4l2_subdev_state *state, u32 pad,
 				 u64 streams_mask)
@@ -1550,7 +1463,13 @@ static int imx789_enable_streams(struct v4l2_subdev *sd,
 	mode = v4l2_find_nearest_size(sensor->chip->modes, sensor->chip->num_modes,
 				      width, height, fmt->width, fmt->height);
 
-	ret = imx789_configure(sensor, mode);
+	ret = cci_multi_reg_write(sensor->regmap, sensor->chip->init_regs,
+				  sensor->chip->num_init_regs, NULL);
+	if (ret)
+		goto err_put;
+
+	ret = cci_multi_reg_write(sensor->regmap, mode->regs, mode->num_regs,
+				  NULL);
 	if (ret)
 		goto err_put;
 
@@ -1618,69 +1537,11 @@ static const struct v4l2_subdev_internal_ops imx789_internal_ops = {
 	.init_state = imx789_init_state,
 };
 
-/* VANA, VANA1, VDIG, VIO, in board power-up order. */
-static const unsigned int imx689_order[] = { 1, 2, 3, 0 };
-
-static void imx689_disable_supplies(struct imx789 *sensor, unsigned int count)
-{
-	while (count) {
-		unsigned int index = imx689_order[--count];
-
-		regulator_disable(sensor->supplies[index].consumer);
-	}
-}
-
-static int imx689_power_on(struct imx789 *sensor)
-{
-	unsigned int i;
-	int ret;
-
-	for (i = 0; i < ARRAY_SIZE(imx689_order); i++) {
-		unsigned int index = imx689_order[i];
-
-		/* Allow the analog and digital rails to settle before I/O. */
-		if (i == 3)
-			usleep_range(7000, 8000);
-
-		ret = regulator_enable(sensor->supplies[index].consumer);
-		if (ret)
-			goto disable;
-	}
-
-	if (sensor->vaf) {
-		usleep_range(7000, 8000);
-		ret = regulator_enable(sensor->vaf);
-		if (ret)
-			goto disable;
-	}
-
-	usleep_range(2000, 3000);
-	ret = clk_prepare_enable(sensor->clk);
-	if (ret) {
-		if (sensor->vaf)
-			regulator_disable(sensor->vaf);
-		goto disable;
-	}
-
-	usleep_range(1000, 2000);
-	gpiod_set_value_cansleep(sensor->reset_gpio, 0);
-	usleep_range(10000, 12000);
-
-	return 0;
-
-disable:
-	imx689_disable_supplies(sensor, i);
-	return ret;
-}
-
 static int imx789_power_on(struct device *dev)
 {
 	struct v4l2_subdev *sd = dev_get_drvdata(dev);
 	struct imx789 *sensor = to_imx789(sd);
 	int ret;
-
-	if (sensor->chip == &imx689_chip)
-		return imx689_power_on(sensor);
 
 	ret = regulator_bulk_enable(ARRAY_SIZE(sensor->supplies),
 				    sensor->supplies);
@@ -1712,13 +1573,6 @@ static int imx789_power_off(struct device *dev)
 	gpiod_set_value_cansleep(sensor->reset_gpio, 1);
 	usleep_range(1000, 2000);
 	clk_disable_unprepare(sensor->clk);
-	if (sensor->chip == &imx689_chip) {
-		if (sensor->vaf)
-			regulator_disable(sensor->vaf);
-		imx689_disable_supplies(sensor, ARRAY_SIZE(imx689_order));
-		return 0;
-	}
-
 	regulator_bulk_disable(ARRAY_SIZE(sensor->supplies), sensor->supplies);
 
 	return 0;
@@ -1874,13 +1728,6 @@ static int imx789_probe(struct i2c_client *client)
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to get supplies\n");
 
-	if (sensor->chip == &imx689_chip && device_property_present(dev, "vaf-supply")) {
-		sensor->vaf = devm_regulator_get(dev, "vaf");
-		if (IS_ERR(sensor->vaf))
-			return dev_err_probe(dev, PTR_ERR(sensor->vaf),
-					     "failed to get lens supply\n");
-	}
-
 	sensor->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
 	if (IS_ERR(sensor->reset_gpio))
 		return dev_err_probe(dev, PTR_ERR(sensor->reset_gpio),
@@ -1971,7 +1818,6 @@ static DEFINE_RUNTIME_DEV_PM_OPS(imx789_pm_ops, imx789_power_off,
 				 imx789_power_on, NULL);
 
 static const struct of_device_id imx789_of_match[] = {
-	{ .compatible = "sony,imx689", .data = &imx689_chip },
 	{ .compatible = "sony,imx766", .data = &imx766_chip },
 	{ .compatible = "sony,imx789", .data = &imx789_chip },
 	{ }
@@ -1989,6 +1835,5 @@ static struct i2c_driver imx789_driver = {
 };
 module_i2c_driver(imx789_driver);
 
-MODULE_FIRMWARE(IMX689_TABLE);
-MODULE_DESCRIPTION("Sony IMX689/IMX789/IMX766 image sensor driver");
+MODULE_DESCRIPTION("Sony IMX789/IMX766 image sensor driver");
 MODULE_LICENSE("GPL");

@@ -225,30 +225,6 @@
 	};
 
 
-	vreg_cam_main_avdd: regulator-cam-main-avdd {
-		compatible = "regulator-fixed";
-		regulator-name = "cam_main_avdd";
-		regulator-min-microvolt = <1800000>;
-		regulator-max-microvolt = <1800000>;
-		gpio = <&tlmm 196 GPIO_ACTIVE_HIGH>;
-		enable-active-high;
-		vin-supply = <&pm8350c_s1>;
-		pinctrl-0 = <&cam_main_avdd_en>;
-		pinctrl-names = "default";
-	};
-
-	vreg_cam_main_dvdd: regulator-cam-main-dvdd {
-		compatible = "regulator-fixed";
-		regulator-name = "cam_main_dvdd";
-		regulator-min-microvolt = <1100000>;
-		regulator-max-microvolt = <1100000>;
-		gpio = <&tlmm 66 GPIO_ACTIVE_HIGH>;
-		enable-active-high;
-		vin-supply = <&pm8350_s12>;
-		pinctrl-0 = <&cam_main_dvdd_en>;
-		pinctrl-names = "default";
-	};
-
 	vreg_cam_wide_avdd: regulator-cam-wide-avdd {
 		compatible = "regulator-fixed";
 		regulator-name = "cam_wide_avdd";
@@ -881,17 +857,6 @@
 	status = "okay";
 
 	ports {
-		/* Rear main camera (IMX689) on CSIPHY1, 3-trio C-PHY */
-		port@1 {
-			reg = <1>;
-
-			csiphy1_ep: endpoint {
-				bus-type = <MEDIA_BUS_TYPE_CSI2_CPHY>;
-				data-lanes = <0 1 2>;
-				remote-endpoint = <&imx689_ep>;
-			};
-		};
-
 		/* Rear ultrawide camera (IMX766) on CSIPHY2, 3-trio C-PHY */
 		port@2 {
 			reg = <2>;
@@ -918,50 +883,6 @@
 
 &cci0 {
 	status = "okay";
-};
-
-&cci0_i2c0 {
-	/* Rear main camera (IMX689), 3-trio C-PHY on CSIPHY1 */
-	camera@1a {
-		compatible = "sony,imx689";
-		reg = <0x1a>;
-
-		clocks = <&camcc CAM_CC_MCLK0_CLK>;
-		assigned-clocks = <&camcc CAM_CC_MCLK0_CLK>;
-		assigned-clock-rates = <19200000>;
-		power-domains = <&camcc TITAN_TOP_GDSC>;
-
-		reset-gpios = <&tlmm 16 GPIO_ACTIVE_LOW>;
-		pinctrl-0 = <&cam_mclk0_active>, <&cam_main_reset>;
-		pinctrl-names = "default";
-
-		vio-supply = <&vreg_l5i>;
-		vana-supply = <&vreg_cam_main_avdd>;
-		vana1-supply = <&vreg_l4i>;
-		vdig-supply = <&vreg_cam_main_dvdd>;
-		vaf-supply = <&vreg_l3i>;
-		lens-focus = <&main_vcm>;
-
-		rotation = <90>;
-		orientation = <1>;
-
-		port {
-			imx689_ep: endpoint {
-				bus-type = <MEDIA_BUS_TYPE_CSI2_CPHY>;
-				data-lanes = <0 1 2>;
-				link-frequencies = /bits/ 64 <818400000>;
-				remote-endpoint = <&csiphy1_ep>;
-			};
-		};
-	};
-
-	/* Main camera focus actuator (onsemi LC898229) */
-	main_vcm: focus@72 {
-		compatible = "onnn,lc898229";
-		reg = <0x72>;
-		vdd-supply = <&vreg_l3i>;
-		vio-supply = <&vreg_l5i>;
-	};
 };
 
 &cci0_i2c1 {
@@ -1679,34 +1600,6 @@
 	cam_front_vana_en: cam-front-vana-en-state {
 		pins = "gpio125";
 		function = "gpio";
-		drive-strength = <2>;
-		bias-disable;
-	};
-
-	cam_main_avdd_en: cam-main-avdd-en-state {
-		pins = "gpio196";
-		function = "gpio";
-		drive-strength = <2>;
-		bias-disable;
-	};
-
-	cam_main_dvdd_en: cam-main-dvdd-en-state {
-		pins = "gpio66";
-		function = "gpio";
-		drive-strength = <2>;
-		bias-disable;
-	};
-
-	cam_main_reset: cam-main-reset-state {
-		pins = "gpio16";
-		function = "gpio";
-		drive-strength = <2>;
-		bias-disable;
-	};
-
-	cam_mclk0_active: cam-mclk0-active-state {
-		pins = "gpio100";
-		function = "cam_mclk";
 		drive-strength = <2>;
 		bias-disable;
 	};
