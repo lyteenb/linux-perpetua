@@ -16,6 +16,7 @@
 #include <linux/module.h>
 #include <linux/pm_runtime.h>
 #include <linux/property.h>
+#include <linux/regmap.h>
 #include <linux/regulator/consumer.h>
 #include <media/v4l2-cci.h>
 #include <media/v4l2-ctrls.h>
@@ -1506,10 +1507,22 @@ static int imx689_configure(struct imx789 *sensor)
 	if (memcmp(expected, digest, sizeof(digest)))
 		goto out;
 
-	for (i = 0; i < fw->size; i += 3) {
-		u16 reg = (fw->data[i] << 8) | fw->data[i + 1];
+	for (i = 0; i < fw->size;) {
+		const u8 *p = fw->data + i;
+		u16 reg = (p[0] << 8) | p[1];
+		u8 data[9]; /* Eleven CCI bytes including the address. */
+		unsigned int n = 0;
 
-		ret = cci_write(sensor->regmap, CCI_REG8(reg), fw->data[i + 2], NULL);
+		/* Keep the split after the first 1000 initialization entries. */
+		do {
+			data[n++] = p[2];
+			i += 3;
+			p += 3;
+		} while (i < fw->size && i != 1000 * 3 &&
+			 n < ARRAY_SIZE(data) &&
+			 ((p[0] << 8) | p[1]) == reg + n);
+
+		ret = regmap_bulk_write(sensor->regmap, reg, data, n);
 		if (ret)
 			break;
 	}
