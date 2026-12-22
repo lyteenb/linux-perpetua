@@ -1647,7 +1647,7 @@ static void imx689_disable_supplies(struct imx789 *sensor, unsigned int count)
 
 static int imx689_power_on(struct imx789 *sensor)
 {
-	static const unsigned int settle_us[] = { 4000, 4000, 2000, 4000 };
+	static const unsigned int settle_us[] = { 3500, 3500, 1000, 3500 };
 	unsigned int i;
 	int ret;
 
@@ -1658,7 +1658,7 @@ static int imx689_power_on(struct imx789 *sensor)
 		if (ret)
 			goto disable;
 
-		usleep_range(settle_us[i], settle_us[i] + 1000);
+		usleep_range(settle_us[i], settle_us[i] + 250);
 	}
 
 	if (sensor->vaf) {
@@ -1666,7 +1666,7 @@ static int imx689_power_on(struct imx789 *sensor)
 		if (ret)
 			goto disable;
 
-		usleep_range(3000, 4000);
+		usleep_range(1800, 2100);
 	}
 
 	ret = clk_prepare_enable(sensor->clk);
@@ -1678,7 +1678,7 @@ static int imx689_power_on(struct imx789 *sensor)
 
 	usleep_range(3000, 4000);
 	gpiod_set_value_cansleep(sensor->reset_gpio, 0);
-	usleep_range(10000, 12000);
+	usleep_range(5000, 5250);
 
 	return 0;
 
